@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Photos · Account screen - the signed-in account: the identity card (initials, name, e-mail, user name), the server it
+  belongs to, and sign-out. The app (lib.rs) publishes "initials", "account_name", "account_email", "account_username"
+  and "account_server", and handles close_account (back arrow) and sign_out. Photos LIGHT theme, logical px.
+  Not wired yet (read-only pass): the avatar change, the active sessions and the automatic backup setting.
+-->
+<Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
+       Layout="Dock" BackColor="#FFFFFF">
+
+  <Stack Dock="Top">
+    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="8" Height="56" Padding="8, 0, 12, 0" BackColor="#FFFFFF">
+      <IconButton x:Name="back" OnClick="close_account" Icon="ArrowLeft" Diameter="40" IconSize="22" IconColor="#5F6368"/>
+      <Label Stack.Fill="true" Text="Compte" Role="Subtitle" FontWeight="SemiBold" ForeColor="#202124"/>
+    </Stack>
+    <Separator/>
+  </Stack>
+
+  <ScrollArea Dock="Fill">
+    <Stack Gap="12" Padding="24, 16, 24, 24">
+
+      <Label Text="PROFIL" Role="Meta" FontWeight="SemiBold" ForeColor="#80868B"/>
+      <Stack CornerRadius="8" BorderBrush="#E0E0E0" BorderThickness="1" BackColor="#FFFFFF" Padding="4, 4, 4, 4">
+        <!-- Identity card -->
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="12, 12, 12, 12">
+          <Stack CrossAlign="Center" Justify="Center" BackColor="#1A73E8" CornerRadius="9999" Width="64" Height="64">
+            <Label Text="{Bind initials}" Role="Title" FontWeight="SemiBold" ForeColor="#FFFFFF"/>
+          </Stack>
+          <Stack Stack.Fill="true" Gap="2">
+            <Label Text="{Bind account_name}" Role="Subtitle" FontWeight="SemiBold" ForeColor="#202124" Overflow="Ellipsis"/>
+            <Label Text="{Bind account_email}" Role="Meta" ForeColor="#80868B" Overflow="Ellipsis"/>
+          </Stack>
+        </Stack>
+        <Separator/>
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" Padding="12, 12, 12, 12">
+          <Label Text="Nom d'utilisateur" Role="Body" ForeColor="#202124" Width="140"/>
+          <Label Stack.Fill="true" Text="{Bind account_username}" Role="Meta" ForeColor="#80868B" Overflow="Ellipsis"/>
+        </Stack>
+        <Separator/>
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" Padding="12, 12, 12, 12">
+          <Label Text="Serveur" Role="Body" ForeColor="#202124" Width="140"/>
+          <Label Stack.Fill="true" Text="{Bind account_server}" Role="Meta" ForeColor="#80868B" Overflow="Ellipsis"/>
+        </Stack>
+      </Stack>
+
+      <Stack x:Name="sign_out" OnClick="sign_out" CornerRadius="8" BorderBrush="#E0E0E0" BorderThickness="1"
+             BackColor="#FFFFFF" Padding="4, 4, 4, 4">
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" Padding="12, 12, 12, 12">
+          <Icon Name="LogOut" Size="20" ForeColor="#D93025"/>
+          <Label Stack.Fill="true" Text="Déconnexion" Role="Body" ForeColor="#D93025"/>
+        </Stack>
+      </Stack>
+
+    </Stack>
+  </ScrollArea>
+
+</Panel>

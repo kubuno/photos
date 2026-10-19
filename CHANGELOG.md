@@ -10,6 +10,16 @@ number at release time, and CI publishes that section as the GitHub Release note
 ## [Unreleased]
 
 ### Added
+- **Mobile app: browse your photo library from your Kubuno server (read-only first pass).** The Rust mobile app's
+  gallery is now driven by the live Photos module instead of sample pictures. It opens the shared sign-in when no
+  session is stored (or restores the last one), loads your library newest first and shows it as a scrolling grid of
+  square thumbnails (four per row, with a play badge on videos and a star on favourites); « Charger plus de photos »
+  fetches the next page. Tapping a photo opens the viewer: the full picture fitted on a black background, the date and
+  time it was taken, its position in the library (« 3 / 120 »), its name, size, dimensions and format, the camera and
+  GPS position when known, and its description, with Previous / Next buttons. The account screen shows who is signed in
+  and signs out. Thumbnails are downloaded only for the tiles on (or one row from) the screen and kept in a
+  memory-capped cache (20 MB), so a large library stays light. Albums, search, upload, sharing, the favourite toggle,
+  deleting, the date sections and pinch-to-zoom in the viewer are not wired yet.
 - **Mobile app**: the Kubuno Photos Android app now lives in this repository under `mobile/` (moved from the `kubuno/mobile` repository with its history). It builds on its own against the shared Kubuno mobile libraries published from the core (`com.kubuno.mobile:*`), and a `mobile-v<version>` tag releases its APK (workflow `mobile.yml`).
 
 ### Changed
