@@ -26,6 +26,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 - **Mobile app**: the Kubuno Photos Android app now lives in this repository under `mobile/` (moved from the `kubuno/mobile` repository with its history). It builds on its own against the shared Kubuno mobile libraries published from the core (`com.kubuno.mobile:*`), and a `mobile-v<version>` tag releases its APK (workflow `mobile.yml`).
 
 ### Changed
+- Mobile client now depends on core's mobile crates through the published `mobile-v0.1.1-alpha` tag, so the repository builds on its own.
 
 - **The mobile app moves to Kubuno views (Rust), laid out like the desktop app.** `mobile/` is now a Cargo
   workspace: `common/kubuno-photos-mobile-common` (the app's `.kbview` screens, edited in Visual Studio, and the sample photos they show),
