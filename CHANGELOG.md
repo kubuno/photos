@@ -9,6 +9,9 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Fixed
+- Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
+
 ### Added
 - **Mobile app: browse your photo library from your Kubuno server (read-only first pass).** The Rust mobile app's
   gallery is now driven by the live Photos module instead of sample pictures. It opens the shared sign-in when no

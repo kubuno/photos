@@ -11,6 +11,8 @@
 //! restore the session), load the library as a grid of thumbnails (the first page, then "load more"), and open a photo
 //! in the viewer (its preview and basic information, previous / next). Albums, search, upload, sharing, the favourite
 //! toggle and deleting are still to be ported.
+// Clippy on the Android target wrongly reports the (already `const`) thread-local initializers as non-const.
+#![allow(clippy::missing_const_for_thread_local)]
 
 mod controls;
 mod imaging;
