@@ -1,28 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Photos · Search - the full-screen search overlay (SearchScreen.kt). A search header (back + field), a row
-  of category chips (Favoris / Vidéos / Corbeille; Favoris active) and a date-sectioned result grid reusing
-  the gallery tiles. Light theme, logical px (~390 wide). Screen root is a Panel.
+  Photos · Search - the full-screen search (SearchScreen.kt). A search header (back + the keyword field, Enter runs
+  search_submit), a row of category chips (Favoris / Vidéos / Corbeille: a tap selects the chip, a second one
+  unselects it) and the results as a grid reusing the gallery tiles (<PhotoThumb/>, handlers open_0..open_3, the row
+  in ev.item). Data: "rows" (one item per row of four tiles), search_has_status + search_status (hint / searching /
+  empty / error line; a tap searches again), search_footer (the result count) and the chip flags cat_starred_on /
+  cat_starred_off, cat_video_on / cat_video_off, cat_trash_on / cat_trash_off. Events: close_search, search_submit,
+  cat_starred, cat_video, cat_trash. Light theme, logical px (~390 wide). Screen root is a Panel.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
 
   <Stack Dock="Top">
     <Stack Direction="LeftToRight" CrossAlign="Center" Gap="4" Height="56" Padding="8, 0, 12, 0" BackColor="#FFFFFF">
-      <IconButton Icon="ArrowLeft" Diameter="40" IconSize="22" IconColor="#5F6368"/>
-      <SearchField Stack.Fill="true" Placeholder="Rechercher dans les photos" Text="plage"/>
+      <IconButton x:Name="search_back" OnClick="close_search" Icon="ArrowLeft" Diameter="40" IconSize="22" IconColor="#5F6368"/>
+      <SearchField x:Name="search_query" Stack.Fill="true" Placeholder="Rechercher dans les photos" OnSearch="search_submit"/>
     </Stack>
 
     <Stack Direction="LeftToRight" CrossAlign="Center" Gap="8" Padding="16, 4, 16, 8">
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999" Padding="12, 6, 12, 6">
+      <Stack x:Name="chip_starred_on" Visible="{Bind cat_starred_on}" OnClick="cat_starred" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999" Padding="12, 6, 12, 6">
         <Icon Name="Star" Size="18" ForeColor="#1A73E8"/>
         <Label Text="Favoris" Role="Caption" ForeColor="#1A73E8"/>
       </Stack>
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
+      <Stack x:Name="chip_starred_off" Visible="{Bind cat_starred_off}" OnClick="cat_starred" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
+        <Icon Name="Star" Size="18" ForeColor="#5F6368"/>
+        <Label Text="Favoris" Role="Caption" ForeColor="#5F6368"/>
+      </Stack>
+      <Stack x:Name="chip_video_on" Visible="{Bind cat_video_on}" OnClick="cat_video" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999" Padding="12, 6, 12, 6">
+        <Icon Name="Video" Size="18" ForeColor="#1A73E8"/>
+        <Label Text="Vidéos" Role="Caption" ForeColor="#1A73E8"/>
+      </Stack>
+      <Stack x:Name="chip_video_off" Visible="{Bind cat_video_off}" OnClick="cat_video" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
         <Icon Name="Video" Size="18" ForeColor="#5F6368"/>
         <Label Text="Vidéos" Role="Caption" ForeColor="#5F6368"/>
       </Stack>
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
+      <Stack x:Name="chip_trash_on" Visible="{Bind cat_trash_on}" OnClick="cat_trash" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999" Padding="12, 6, 12, 6">
+        <Icon Name="Trash2" Size="18" ForeColor="#1A73E8"/>
+        <Label Text="Corbeille" Role="Caption" ForeColor="#1A73E8"/>
+      </Stack>
+      <Stack x:Name="chip_trash_off" Visible="{Bind cat_trash_off}" OnClick="cat_trash" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
         <Icon Name="Trash2" Size="18" ForeColor="#5F6368"/>
         <Label Text="Corbeille" Role="Caption" ForeColor="#5F6368"/>
       </Stack>
@@ -32,18 +48,22 @@
 
   <ScrollArea Dock="Fill">
     <Stack Gap="2" Padding="2, 6, 2, 24">
-      <Stack Direction="LeftToRight" Gap="2">
-        <Stack Stack.Fill="true" Height="90" Image="p01" BackColor="#D7E3F7"/>
-        <Stack Stack.Fill="true" Height="90" Image="p02" BackColor="#D5E6E8"/>
-        <Stack Stack.Fill="true" Height="90" Image="p03" BackColor="#CFE4D4"/>
-        <Stack Stack.Fill="true" Height="90" Image="p04" BackColor="#E7D9C7"/>
-      </Stack>
-      <Stack Direction="LeftToRight" Gap="2">
-        <Stack Stack.Fill="true" Height="90" Image="p05" BackColor="#EBD6DB"/>
-        <Stack Stack.Fill="true" Height="90" Image="p06" BackColor="#D9D4E8"/>
-        <Stack Stack.Fill="true" Height="90" Image="p07" BackColor="#D7E3F7"/>
-        <Stack Stack.Fill="true" Height="90" Image="p08" BackColor="#D5E6E8"/>
-      </Stack>
+
+      <!-- Hint / searching / empty / error line (a tap searches again) -->
+      <Label x:Name="search_status_line" Visible="{Bind search_has_status}" OnClick="search_submit" Text="{Bind search_status}"
+             Role="Body" ForeColor="#5F6368" Overflow="Wrap" TextAlign="TopCenter" Padding="24, 24, 24, 8"/>
+
+      <Repeater Items="rows" Gap="2">
+        <Stack Direction="LeftToRight" Gap="2">
+          <PhotoThumb x:Name="cell0" OnClick="open_0" Stack.Fill="true" Height="90"/>
+          <PhotoThumb x:Name="cell1" OnClick="open_1" Stack.Fill="true" Height="90"/>
+          <PhotoThumb x:Name="cell2" OnClick="open_2" Stack.Fill="true" Height="90"/>
+          <PhotoThumb x:Name="cell3" OnClick="open_3" Stack.Fill="true" Height="90"/>
+        </Stack>
+      </Repeater>
+
+      <Label Text="{Bind search_footer}" Role="Meta" FontWeight="SemiBold" ForeColor="#5F6368" TextAlign="TopCenter" Padding="8, 14, 8, 14"/>
+
     </Stack>
   </ScrollArea>
 

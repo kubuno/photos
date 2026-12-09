@@ -16,6 +16,7 @@ mod actions;
 mod controls;
 mod imaging;
 mod net;
+mod search;
 #[cfg(test)]
 mod testing;
 
@@ -54,6 +55,7 @@ pub const TEXT_DIALOG: &str = include_str!("views/text_dialog.kbview");
 
 /// Where each wired screen sits in [`VIEWS`].
 const IDX_GALLERY: usize = 0;
+const IDX_SEARCH: usize = 5;
 const IDX_VIEWER: usize = 6;
 const IDX_ACCOUNT: usize = 7;
 const IDX_CONFIRM: usize = 8;
@@ -108,6 +110,8 @@ enum Screen {
     /// One photo ([`State::viewing`]).
     Viewer,
     Account,
+    /// The search: a keyword, a category and the results as a grid.
+    Search,
     /// Confirming a destructive action ([`State::confirm`]).
     Confirm,
     /// Asking for a short text ([`State::dialog`]).
@@ -161,6 +165,10 @@ struct State {
     preview_gen: u64,
     /// The one-line message of the last action that failed or needs saying, in the viewer.
     note: String,
+    /// The search screen.
+    search: search::SearchState,
+    /// Something came back from the trash since the library was loaded: reload it when the gallery is back.
+    library_stale: bool,
 
     /// The screen the dialogs go back to.
     base: Screen,
@@ -188,6 +196,8 @@ impl State {
             view_return: Screen::Gallery,
             preview_gen: 0,
             note: String::new(),
+            search: search::SearchState::new(),
+            library_stale: false,
             base: Screen::Gallery,
             confirm: None,
             dialog: None,
@@ -195,9 +205,22 @@ impl State {
         }
     }
 
-    /// The photos the grid on screen shows (the library; the search and the album add theirs in the next passes).
+    /// The screen whose grid is the one on screen or under the viewer and its dialogs.
+    fn grid_owner(&self) -> Screen {
+        match self.screen {
+            Screen::Viewer => self.view_return,
+            Screen::Confirm | Screen::TextDialog if self.base == Screen::Viewer => self.view_return,
+            Screen::Confirm | Screen::TextDialog => self.base,
+            other => other,
+        }
+    }
+
+    /// The photos the grid on screen shows: the library, or the results of the search.
     fn grid(&self) -> &[Photo] {
-        &self.photos
+        match self.grid_owner() {
+            Screen::Search => &self.search.results,
+            _ => &self.photos,
+        }
     }
 
     /// The photo the viewer is on.
@@ -209,6 +232,7 @@ impl State {
     fn each_list(&mut self, mut f: impl FnMut(&mut Vec<Photo>)) {
         f(&mut self.photos);
         f(&mut self.view_list);
+        f(&mut self.search.results);
     }
 
     /// How many rows of [`COLS`] tiles the grid holds.
@@ -279,7 +303,7 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    scope = actions::extend(scope, s);
+    scope = search::extend(actions::extend(scope, s), s);
     let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
@@ -326,6 +350,7 @@ fn view_index() -> usize {
     match screen() {
         Screen::SignIn => SIGNIN_FIRST + kubuno_mobile_signin::view_index(),
         Screen::Gallery => IDX_GALLERY,
+        Screen::Search => IDX_SEARCH,
         Screen::Viewer => IDX_VIEWER,
         Screen::Account => IDX_ACCOUNT,
         Screen::Confirm => IDX_CONFIRM,
@@ -351,6 +376,12 @@ fn on_event(ev: &TapEvent) {
         "close_viewer" => close_viewer(),
         "view_prev" => step_viewer(-1),
         "view_next" => step_viewer(1),
+        "open_search" => search::open(),
+        "close_search" => search::close(),
+        "search_submit" => search::run(),
+        "cat_starred" => search::toggle_category(net::Category::Starred),
+        "cat_video" => search::toggle_category(net::Category::Video),
+        "cat_trash" => search::toggle_category(net::Category::Trashed),
         "toggle_star" => actions::toggle_star(),
         "ask_trash" => actions::ask_trash(),
         "ask_delete" => actions::ask_delete(),
@@ -608,6 +639,8 @@ fn begin_sign_in() {
         s.loading_more = false;
         s.viewing = None;
         s.view_list.clear();
+        s.search.reset();
+        s.library_stale = false;
         s.confirm = None;
         s.dialog = None;
         s.dialog_error.clear();

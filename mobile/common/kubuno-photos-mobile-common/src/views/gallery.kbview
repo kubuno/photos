@@ -7,8 +7,8 @@
   reloads), "footer" (the photo count, or "Charger plus de photos" - a tap loads the next page) and "rows", one item
   per row of four tiles. Each tile is a <PhotoThumb/> host control (controls/thumbs.rs): it paints the thumbnail
   the server sent for its photo, and a tap names the tile's column in its handler (open_0..open_3) while the row
-  comes with the event (ev.item). The handlers named here: open_0..open_3, open_account, refresh, load_more.
-  Not wired yet (read-only pass): the Albums and Créer tabs, the search button, the date sections, the selection.
+  comes with the event (ev.item). The handlers named here: open_0..open_3, open_account, open_search, refresh, load_more.
+  The search button runs open_search. Not wired yet: the Albums and Créer tabs, the date sections, the selection.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
@@ -38,7 +38,7 @@
           <Icon Name="CirclePlus" Size="22" ForeColor="#5F6368"/>
         </Stack>
       </Stack>
-      <Stack CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Lg"
+      <Stack x:Name="search_btn" OnClick="open_search" CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Lg"
              Width="52" Height="52">
         <Icon Name="Search" Size="22" ForeColor="#202124"/>
       </Stack>

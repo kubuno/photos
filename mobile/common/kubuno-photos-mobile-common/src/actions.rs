@@ -159,7 +159,13 @@ pub fn confirm_yes() {
 pub fn restore_photo() {
     let Some(id) = STATE.with(|s| s.borrow().viewed().map(|p| p.id.clone())) else { return };
     let sent = id.clone();
-    run(move |api| async move { net::restore(&api, &sent).await }, move |r| finish_removal(&id, r, "Impossible de restaurer. Réessayez."));
+    run(move |api| async move { net::restore(&api, &sent).await }, move |r| {
+        if r.is_ok() {
+            // The photo is back in the library, which was loaded without it.
+            STATE.with(|s| s.borrow_mut().library_stale = true);
+        }
+        finish_removal(&id, r, "Impossible de restaurer. Réessayez.");
+    });
 }
 
 /// The photo `id` left the list it was in (trashed, restored or deleted): drop it everywhere and move the viewer on.

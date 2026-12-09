@@ -13,6 +13,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: search.** The search button of the gallery opens a full-screen search: type a keyword and press Enter,
+  or pick a category (Favoris, Vidéos, Corbeille); the results are a grid of thumbnails that open in the viewer, which
+  pages over the results. Photos opened from the trash can be restored or deleted for good, and the gallery reloads
+  when you leave the search after a restore.
 - **Mobile app: favourite, description and trash from the viewer.** The viewer now has an action row: star or unstar
   the photo (shown at once, rolled back with a message if the server refuses), edit its description in a dialog, and
   move it to the trash after a confirmation (the viewer then shows the next photo, or closes on the last one). A photo

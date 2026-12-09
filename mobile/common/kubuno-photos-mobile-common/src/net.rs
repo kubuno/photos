@@ -203,6 +203,38 @@ pub async fn delete_forever(api: &ApiClient, id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// A browsable category of the search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    /// The favourites.
+    Starred,
+    /// The videos (the server has no flag for them: the answer is narrowed by MIME type here).
+    Video,
+    /// The trash.
+    Trashed,
+}
+
+/// The most photos one search returns (the server's page cap).
+pub const SEARCH_LIMIT: usize = 500;
+
+/// Search the library (`GET /?search=&starred=&trashed=`): by keyword (`query`, may be empty), within a category (the
+/// non-trashed library when `category` is not [`Category::Trashed`]).
+pub async fn search(api: &ApiClient, query: &str, category: Option<Category>) -> Result<Vec<Photo>, ApiError> {
+    let mut req = ApiRequest::get(PHOTOS).query("trashed", category == Some(Category::Trashed)).query("limit", SEARCH_LIMIT);
+    if category == Some(Category::Starred) {
+        req = req.query("starred", true);
+    }
+    if !query.is_empty() {
+        req = req.query("search", query);
+    }
+    let resp: PhotosResponse = api.send(req).await?.json()?;
+    let mut photos = page_of(resp.photos).photos;
+    if category == Some(Category::Video) {
+        photos.retain(Photo::is_video);
+    }
+    Ok(photos)
+}
+
 /// Build a [`Page`] from the photos a listing returned: drop the entries whose id could not be put in a URL path (the
 /// ids are the server's UUIDs, so this is only a guard), and note that another page follows when this one was full.
 fn page_of(mut photos: Vec<Photo>) -> Page {
