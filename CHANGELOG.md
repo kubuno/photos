@@ -13,6 +13,11 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: selection mode.** A button in the top bar of the gallery, an album and the search turns on the selection
+  mode: tapping a tile selects it (a check mark and a tint on the tile) instead of opening it, and the action bar acts
+  on the whole selection - add it to an album (or to a new one), take it out of the open album, move it to the trash
+  (after a confirmation), and, in the trash, restore it or delete it for good. A photo the server refuses stays
+  selected and is counted in a message.
 - **Mobile app: albums.** The Albums tab shows your albums as cards with their cover and item count; tap one to open
   it as a grid. Create an album, rename it or delete it (after a confirmation: its photos stay in your library) from
   the Albums tab and the album screen. From the viewer, add the photo on screen to an album through a picker (or create

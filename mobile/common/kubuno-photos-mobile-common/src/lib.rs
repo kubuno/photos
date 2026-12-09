@@ -18,6 +18,7 @@ mod controls;
 mod imaging;
 mod net;
 mod search;
+mod selection;
 #[cfg(test)]
 mod testing;
 
@@ -135,9 +136,9 @@ enum Screen {
 #[derive(Clone, Debug, PartialEq)]
 enum Confirm {
     /// Move a photo to the trash.
-    Trash { id: String, name: String },
+    Trash { ids: Vec<String>, label: String },
     /// Delete a photo for good.
-    DeleteForever { id: String, name: String },
+    DeleteForever { ids: Vec<String>, label: String },
     /// Delete an album (its photos stay in the library).
     DeleteAlbum { id: String, name: String },
 }
@@ -148,7 +149,7 @@ enum Dialog {
     /// The description of a photo.
     Description { id: String },
     /// The name of a new album; `with_photo` goes into it.
-    AlbumNew { with_photo: Option<String> },
+    AlbumNew { with_photos: Vec<String> },
     /// The new name of an album.
     AlbumRename { id: String },
 }
@@ -184,6 +185,14 @@ struct State {
     preview_gen: u64,
     /// The one-line message of the last action that failed or needs saying, in the viewer.
     note: String,
+    /// Whether the grid on screen is in selection mode, and the photos selected in it.
+    selecting: bool,
+    selected: std::collections::BTreeSet<String>,
+    /// The grid screen the selection belongs to (a selection is ignored once another screen is on).
+    sel_owner: Screen,
+    /// The photos the album picker adds, and the screen it goes back to.
+    pick_ids: Vec<String>,
+    picker_return: Screen,
     /// The albums screens.
     albums: albums::AlbumsState,
     /// The search screen.
@@ -217,6 +226,11 @@ impl State {
             view_return: Screen::Gallery,
             preview_gen: 0,
             note: String::new(),
+            selecting: false,
+            selected: std::collections::BTreeSet::new(),
+            sel_owner: Screen::Gallery,
+            pick_ids: Vec::new(),
+            picker_return: Screen::Viewer,
             albums: albums::AlbumsState::new(),
             search: search::SearchState::new(),
             library_stale: false,
@@ -229,12 +243,27 @@ impl State {
 
     /// The screen whose grid is the one on screen or under the viewer and its dialogs.
     fn grid_owner(&self) -> Screen {
-        match self.screen {
+        let under = |screen: Screen| match screen {
             Screen::Viewer => self.view_return,
-            Screen::Confirm | Screen::TextDialog | Screen::AlbumPicker if self.base == Screen::Viewer => self.view_return,
-            Screen::Confirm | Screen::TextDialog | Screen::AlbumPicker => self.base,
+            Screen::AlbumPicker if self.picker_return == Screen::Viewer => self.view_return,
+            Screen::AlbumPicker => self.picker_return,
             other => other,
+        };
+        match self.screen {
+            Screen::Confirm | Screen::TextDialog => under(self.base),
+            other => under(other),
         }
+    }
+
+    /// End the selection mode (the user left the grid it was on).
+    fn end_selection(&mut self) {
+        self.selecting = false;
+        self.selected.clear();
+    }
+
+    /// Whether the grid on screen is in selection mode.
+    fn selection_on(&self) -> bool {
+        self.selecting && self.sel_owner == self.grid_owner() && self.screen != Screen::Viewer
     }
 
     /// The photos the grid on screen shows: the library, or the results of the search.
@@ -327,7 +356,7 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    scope = albums::extend(search::extend(actions::extend(scope, s), s), s);
+    scope = selection::extend(albums::extend(search::extend(actions::extend(scope, s), s), s), s);
     let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
@@ -362,7 +391,13 @@ fn sync_grid() {
         let cells: Vec<Cell> = s
             .grid()
             .iter()
-            .map(|p| Cell { id: p.id.clone(), has_thumb: p.has_thumbnail, video: p.is_video(), starred: p.is_starred })
+            .map(|p| Cell {
+                id: p.id.clone(),
+                has_thumb: p.has_thumbnail,
+                video: p.is_video(),
+                starred: p.is_starred,
+                selected: s.selection_on().then(|| s.selected.contains(&p.id)),
+            })
             .collect();
         (cells, s.rows() * COLS)
     });
@@ -419,6 +454,13 @@ fn on_event(ev: &TapEvent) {
         "new_album_with_photo" => albums::start_new_with_photo(),
         "remove_from_album" => albums::remove_current(),
         "set_cover" => albums::set_cover_current(),
+        "select_mode" => selection::enter(),
+        "sel_cancel" => selection::cancel(),
+        "sel_album" => selection::add_to_album(),
+        "sel_unalbum" => selection::unalbum(),
+        "sel_trash" => selection::ask_trash(),
+        "sel_restore" => selection::restore(),
+        "sel_delete" => selection::ask_delete(),
         "open_search" => search::open(),
         "close_search" => search::close(),
         "search_submit" => search::run(),
@@ -447,6 +489,7 @@ fn set_screen(next: Screen) {
 
 /// The Photos tab: the library grid (what the other tabs go back to).
 fn show_photos() {
+    STATE.with(|s| s.borrow_mut().end_selection());
     set_screen(Screen::Gallery);
     sync_grid();
 }
@@ -562,6 +605,9 @@ fn finish_more(gen: u64, result: Result<net::Page, ApiError>) {
 fn open_photo(item: Option<usize>, col: usize) {
     let Some(row) = item else { return };
     let index = row * COLS + col;
+    if STATE.with(|s| s.borrow().selection_on()) {
+        return selection::toggle(index);
+    }
     let opened = STATE.with(|s| {
         let mut s = s.borrow_mut();
         if index >= s.grid().len() {
@@ -695,6 +741,9 @@ fn begin_sign_in() {
         s.view_list.clear();
         s.search.reset();
         s.albums.reset();
+        s.selecting = false;
+        s.selected.clear();
+        s.pick_ids.clear();
         s.library_stale = false;
         s.confirm = None;
         s.dialog = None;

@@ -3,17 +3,44 @@
   Photos · Album - the full-screen album view (PhotosApp.kt → AlbumScreen). A top bar (back + album name + rename and
   delete) over a grid reusing the gallery tiles (<PhotoThumb/>, handlers open_0..open_3, the row in ev.item). Data:
   album_title, "rows" (one item per row of four tiles), album_has_status + album_status (loading / empty / error line;
-  a tap reloads) and album_footer (the count). Events: close_album, rename_album, delete_album, refresh_album.
+  a tap reloads) and album_footer (the count). Events: close_album, rename_album, delete_album, refresh_album, select_mode and the selection bar (sel_cancel,
+  sel_album, sel_unalbum, sel_trash).
   Light theme, logical px (~390 wide). Screen root is a Panel.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
 
-  <Stack Dock="Top" Direction="LeftToRight" CrossAlign="Center" Gap="4" Height="56" Padding="4, 0, 4, 0" BackColor="#FFFFFF">
+  <!-- Selection mode: the top bar (cancel + count) -->
+  <Stack Dock="Top">
+    <Stack Visible="{Bind sel_on}" Direction="LeftToRight" CrossAlign="Center" Gap="4" Height="56" Padding="4, 0, 16, 0" BackColor="#E8F0FE">
+      <IconButton x:Name="sel_cancel_btn" OnClick="sel_cancel" Icon="X" Diameter="44" IconSize="22" IconColor="#1A73E8"/>
+      <Label Stack.Fill="true" Text="{Bind sel_text}" Role="Subtitle" FontWeight="SemiBold" ForeColor="#1A73E8"/>
+    </Stack>
+  </Stack>
+
+  <!-- Selection mode: the action bar (what the selection can do here) -->
+  <Stack Dock="Bottom">
+    <Stack Visible="{Bind sel_on}" BackColor="#FFFFFF">
+      <Separator/>
+      <Label Text="{Bind v_note}" Role="Meta" ForeColor="#B06000" Overflow="Wrap" Padding="16, 6, 16, 0"/>
+      <Stack Direction="LeftToRight" CrossAlign="Center" Justify="SpaceAround" Padding="0, 6, 0, 10">
+        <IconButton x:Name="sel_album_btn" Visible="{Bind sel_can_album}" OnClick="sel_album" Icon="FolderPlus" Diameter="48" IconSize="24" IconColor="#5F6368"/>
+        <IconButton x:Name="sel_unalbum_btn" Visible="{Bind sel_can_unalbum}" OnClick="sel_unalbum" Icon="X" Diameter="48" IconSize="24" IconColor="#5F6368"/>
+        <IconButton x:Name="sel_restore_btn" Visible="{Bind sel_can_restore}" OnClick="sel_restore" Icon="CornerUpLeft" Diameter="48" IconSize="24" IconColor="#1A73E8"/>
+        <IconButton x:Name="sel_trash_btn" Visible="{Bind sel_can_trash}" OnClick="sel_trash" Icon="Trash2" Diameter="48" IconSize="24" IconColor="#5F6368"/>
+        <IconButton x:Name="sel_delete_btn" Visible="{Bind sel_can_delete}" OnClick="sel_delete" Icon="Trash2" Diameter="48" IconSize="24" IconColor="#D93025"/>
+      </Stack>
+    </Stack>
+  </Stack>
+
+  <Stack Dock="Top">
+    <Stack Visible="{Bind sel_off}" Direction="LeftToRight" CrossAlign="Center" Gap="4" Height="56" Padding="4, 0, 4, 0" BackColor="#FFFFFF">
     <IconButton x:Name="album_back" OnClick="close_album" Icon="ArrowLeft" Diameter="44" IconSize="22" IconColor="#5F6368"/>
     <Label Stack.Fill="true" Text="{Bind album_title}" Role="Title" FontWeight="SemiBold" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
+    <IconButton x:Name="select_btn" OnClick="select_mode" Icon="CircleCheck" Diameter="40" IconSize="22" IconColor="#5F6368"/>
     <IconButton x:Name="album_rename" OnClick="rename_album" Icon="Pencil" Diameter="44" IconSize="22" IconColor="#5F6368"/>
     <IconButton x:Name="album_delete" OnClick="delete_album" Icon="Trash2" Diameter="44" IconSize="22" IconColor="#5F6368"/>
+  </Stack>
   </Stack>
 
   <ScrollArea Dock="Fill">

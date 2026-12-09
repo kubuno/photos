@@ -118,7 +118,11 @@ pub fn extend(base: Scope, s: &State) -> Scope {
 
 /// Show the Albums tab and (re)load the albums.
 pub fn show() {
-    STATE.with(|s| s.borrow_mut().screen = Screen::Albums);
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.end_selection();
+        s.screen = Screen::Albums;
+    });
     publish();
     load();
 }
@@ -211,6 +215,7 @@ fn open_album(album: Album) {
     let Some(api) = api() else { return };
     let (gen, id) = STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.end_selection();
         s.albums.photos_gen = s.albums.photos_gen.wrapping_add(1);
         s.albums.photos.clear();
         s.albums.photos_status = "Chargement…".into();
@@ -258,6 +263,7 @@ pub fn reload_open() {
 pub fn close() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.end_selection();
         s.albums.photos_gen = s.albums.photos_gen.wrapping_add(1);
         s.albums.open = None;
         s.albums.photos.clear();
@@ -285,13 +291,15 @@ fn open_name_dialog(dialog: Dialog, prefill: &str) {
 
 /// "Nouvel album" (from the Albums tab): ask for its name.
 pub fn start_new() {
-    open_name_dialog(Dialog::AlbumNew { with_photo: None }, "");
+    open_name_dialog(Dialog::AlbumNew { with_photos: Vec::new() }, "");
 }
 
-/// "Nouvel album" from the album picker: the photo on screen goes into it.
+/// "Nouvel album" from the album picker: the photos being added go into it.
 pub fn start_new_with_photo() {
-    let Some(id) = STATE.with(|s| s.borrow().viewed().map(|p| p.id.clone())) else { return };
-    open_name_dialog(Dialog::AlbumNew { with_photo: Some(id) }, "");
+    let ids = STATE.with(|s| s.borrow().pick_ids.clone());
+    if !ids.is_empty() {
+        open_name_dialog(Dialog::AlbumNew { with_photos: ids }, "");
+    }
 }
 
 /// Rename the open album.
@@ -345,30 +353,25 @@ pub fn dialog_ok(dialog: Dialog, typed: &str) {
     };
     let Some(api) = api() else { return };
     match dialog {
-        Dialog::AlbumNew { with_photo } => spawn(async move {
-            // The album, then the photo into it, which also becomes its cover so the card is not blank.
+        Dialog::AlbumNew { with_photos } => spawn(async move {
+            // The album, then the photos into it, the first of which also becomes its cover so the card is not blank.
             let result = async {
                 let album = net::create_album(&api, &name).await?;
-                if let Some(photo) = &with_photo {
-                    net::add_to_album(&api, &album.id, std::slice::from_ref(photo)).await?;
+                if let Some(first) = with_photos.first() {
+                    net::add_to_album(&api, &album.id, &with_photos).await?;
                     // Best effort: an album without a cover is still an album.
-                    if let Err(e) = net::set_cover(&api, &album.id, photo).await {
+                    if let Err(e) = net::set_cover(&api, &album.id, first).await {
                         log::warn!("KUBUNO: cover not set: {e}");
                     }
                 }
-                Ok::<_, ApiError>(album)
+                Ok::<_, ApiError>((album, !with_photos.is_empty()))
             }
             .await;
             post_ui(move || match result {
-                Ok(album) => {
-                    let with = with_photo.is_some();
+                Ok((album, with)) => {
                     close_dialog();
                     if with {
-                        STATE.with(|s| {
-                            let mut s = s.borrow_mut();
-                            s.note = format!("Ajouté à « {} ».", album.name);
-                            s.screen = Screen::Viewer;
-                        });
+                        leave_picker(format!("Ajouté à « {} ».", album.name));
                     }
                     load();
                 }
@@ -429,49 +432,67 @@ pub fn delete_confirmed(id: String) {
 
 /// "Ajouter à un album": the picker for the photo on screen.
 pub fn open_picker() {
-    if STATE.with(|s| s.borrow().viewed().is_none()) {
-        return;
-    }
-    STATE.with(|s| s.borrow_mut().base = Screen::Viewer);
+    let Some(id) = STATE.with(|s| s.borrow().viewed().map(|p| p.id.clone())) else { return };
+    open_picker_for(vec![id]);
+}
+
+/// The picker for `ids`, going back to the screen on display (the viewer, or a grid in selection mode).
+pub fn open_picker_for(ids: Vec<String>) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.pick_ids = ids;
+        s.picker_return = s.screen;
+    });
     set_screen(Screen::AlbumPicker);
     load();
 }
 
-/// Back from the picker to the viewer.
+/// Back from the picker to where it was opened.
 pub fn close_picker() {
-    set_screen(Screen::Viewer);
+    let back = STATE.with(|s| s.borrow().picker_return);
+    set_screen(back);
 }
 
-/// An album of the picker was tapped: add the photo on screen to it.
+/// Leave the picker after the photos went into an album: say so and end the selection.
+fn leave_picker(note: String) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.note = note;
+        s.selecting = false;
+        s.selected.clear();
+        s.pick_ids.clear();
+        s.screen = s.picker_return;
+    });
+    sync_grid();
+    publish();
+}
+
+/// An album of the picker was tapped: add the photos being picked to it.
 pub fn pick(item: Option<usize>) {
     let chosen = STATE.with(|s| {
         let s = s.borrow();
-        Some((s.albums.list.get(item?)?.clone(), s.viewed()?.id.clone()))
+        Some((s.albums.list.get(item?)?.clone(), s.pick_ids.clone()))
     });
-    let (Some((album, photo)), Some(api)) = (chosen, api()) else { return };
+    let (Some((album, photos)), Some(api)) = (chosen, api()) else { return };
+    if photos.is_empty() {
+        return;
+    }
     spawn(async move {
-        let result = net::add_to_album(&api, &album.id, std::slice::from_ref(&photo)).await;
+        let result = net::add_to_album(&api, &album.id, &photos).await;
         post_ui(move || match result {
             Ok(added) => {
                 STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.note = if added == 0 { format!("Déjà dans « {} ».", album.name) } else { format!("Ajouté à « {} ».", album.name) };
-                    if let Some(a) = s.albums.list.iter_mut().find(|a| a.id == album.id) {
+                    if let Some(a) = s.borrow_mut().albums.list.iter_mut().find(|a| a.id == album.id) {
                         a.photo_count += added as i64;
                     }
-                    s.screen = Screen::Viewer;
                 });
-                publish();
+                leave_picker(if added == 0 { format!("Déjà dans « {} ».", album.name) } else { format!("Ajouté à « {} ».", album.name) });
             }
             Err(e) if session_expired_error(&e) => begin_sign_in(),
             Err(e) => {
                 log::warn!("KUBUNO: not added to the album: {e}");
-                STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.note = "Impossible d'ajouter à l'album. Réessayez.".into();
-                    s.screen = Screen::Viewer;
-                });
-                publish();
+                STATE.with(|s| s.borrow_mut().note = "Impossible d'ajouter à l'album. Réessayez.".into());
+                close_picker();
             }
         });
     });

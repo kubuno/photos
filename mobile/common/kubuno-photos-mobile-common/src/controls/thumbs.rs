@@ -39,6 +39,8 @@ const MAX_IN_FLIGHT: usize = 8;
 /// The tile colour before (or without) a picture, and the colour of the badges drawn over a picture.
 const PLACEHOLDER: Rgba = Rgba::rgb(0xE8, 0xEA, 0xED);
 const PLACEHOLDER_ICON: Rgba = Rgba::rgb(0xBD, 0xC1, 0xC6);
+/// The veil over a selected tile (the accent colour, translucent).
+const SELECTED_TINT: Rgba = Rgba(0x1A, 0x73, 0xE8, 0x66);
 
 // ── The cache ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -130,6 +132,8 @@ pub struct Cell {
     pub has_thumb: bool,
     pub video: bool,
     pub starred: bool,
+    /// `None` outside the selection mode; otherwise whether the photo is selected.
+    pub selected: Option<bool>,
 }
 
 /// A thumbnail to download, decided while painting.
@@ -363,6 +367,15 @@ impl HostControl for PhotoThumb {
                 let size = (rect.w.min(rect.h) * 0.2).max(8.0);
                 let m = size * 0.35;
                 canvas.draw_icon("Star", rect.x + rect.w - size - m, rect.y + m, size, size, size, Rgba::WHITE);
+            }
+            if let Some(on) = cell.selected {
+                if on {
+                    canvas.fill_rect(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, 0.0, SELECTED_TINT);
+                }
+                let size = (rect.w.min(rect.h) * 0.26).max(10.0);
+                let m = size * 0.25;
+                let (icon, color) = if on { ("CircleCheck", Rgba::WHITE) } else { ("Circle", Rgba(0xFF, 0xFF, 0xFF, 0xE0)) };
+                canvas.draw_icon(icon, rect.x + m, rect.y + m, size, size, size, color);
             }
         });
         if let Some(request) = request {

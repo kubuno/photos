@@ -6,7 +6,7 @@ use kubuno_mobile_account::{spawn, ApiClient, ApiError};
 use kubuno_mobile_render::{input_blur, input_focus, input_set_value, input_value, post_ui, Scope};
 
 use crate::net::{self, Photo};
-use crate::{albums, api, begin_sign_in, close_viewer, publish, session_expired_error, start_preview, sync_grid, Confirm, Dialog, Screen, State, STATE};
+use crate::{albums, selection, api, begin_sign_in, close_viewer, publish, session_expired_error, start_preview, sync_grid, Confirm, Dialog, Screen, State, STATE};
 
 /// The text field of the text dialog.
 const DIALOG_FIELD: &str = "dialog_text";
@@ -37,6 +37,8 @@ pub fn extend(base: Scope, s: &State) -> Scope {
     let photo = s.viewed();
     let trashed = photo.is_some_and(|p| p.is_trashed);
     let starred = photo.is_some_and(|p| p.is_starred);
+    // A confirmation raised from a grid in selection mode is about the selection; from the viewer, about one photo.
+    let bulk = s.base != Screen::Viewer;
     let (title, message, trash_button, delete_button) = match &s.confirm {
         Some(Confirm::DeleteAlbum { name, .. }) => (
             "Supprimer l'album ?".to_string(),
@@ -44,15 +46,23 @@ pub fn extend(base: Scope, s: &State) -> Scope {
             false,
             true,
         ),
-        Some(Confirm::Trash { name, .. }) => (
+        Some(Confirm::Trash { label, .. }) => (
             "Mettre à la corbeille ?".to_string(),
-            format!("« {name} » sera placé dans la corbeille. Vous pourrez le restaurer."),
+            if bulk {
+                format!("La sélection ({label}) sera placée dans la corbeille. Vous pourrez la restaurer.")
+            } else {
+                format!("« {label} » sera placé dans la corbeille. Vous pourrez le restaurer.")
+            },
             true,
             false,
         ),
-        Some(Confirm::DeleteForever { name, .. }) => (
+        Some(Confirm::DeleteForever { label, .. }) => (
             "Supprimer définitivement ?".to_string(),
-            format!("« {name} » sera supprimé pour toujours. Cette action est irréversible."),
+            if bulk {
+                format!("La sélection ({label}) sera supprimée pour toujours. Cette action est irréversible.")
+            } else {
+                format!("« {label} » sera supprimé pour toujours. Cette action est irréversible.")
+            },
             false,
             true,
         ),
@@ -155,24 +165,33 @@ fn ask(confirm: impl FnOnce(&Photo) -> Confirm) {
 
 /// "Corbeille": ask before moving the photo on screen to the trash.
 pub fn ask_trash() {
-    ask(|p| Confirm::Trash { id: p.id.clone(), name: p.display_name().to_string() });
+    ask(|p| Confirm::Trash { ids: vec![p.id.clone()], label: p.display_name().to_string() });
 }
 
 /// Ask before deleting the (trashed) photo on screen for good.
 pub fn ask_delete() {
-    ask(|p| Confirm::DeleteForever { id: p.id.clone(), name: p.display_name().to_string() });
+    ask(|p| Confirm::DeleteForever { ids: vec![p.id.clone()], label: p.display_name().to_string() });
 }
 
 /// The user said yes to the confirmation on screen.
 pub fn confirm_yes() {
-    let confirm = STATE.with(|s| s.borrow_mut().confirm.take());
+    let (confirm, from_viewer) = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let from_viewer = s.base == Screen::Viewer;
+        (s.confirm.take(), from_viewer)
+    });
     close_dialog();
     match confirm {
-        Some(Confirm::Trash { id, .. }) => {
+        // From the selection mode of a grid: the whole selection at once.
+        Some(Confirm::Trash { ids, .. }) if !from_viewer => selection::run(selection::Op::Trash, ids),
+        Some(Confirm::DeleteForever { ids, .. }) if !from_viewer => selection::run(selection::Op::Delete, ids),
+        Some(Confirm::Trash { ids, .. }) => {
+            let id = ids.first().cloned().unwrap_or_default();
             let sent = id.clone();
             run(move |api| async move { net::trash(&api, &sent).await }, move |r| finish_removal(&id, r, "Impossible de mettre à la corbeille. Réessayez."));
         }
-        Some(Confirm::DeleteForever { id, .. }) => {
+        Some(Confirm::DeleteForever { ids, .. }) => {
+            let id = ids.first().cloned().unwrap_or_default();
             let sent = id.clone();
             run(move |api| async move { net::delete_forever(&api, &sent).await }, move |r| finish_removal(&id, r, "Impossible de supprimer. Réessayez."));
         }
@@ -206,6 +225,18 @@ fn finish_removal(id: &str, result: Result<(), ApiError>, failure: &str) {
     }
 }
 
+/// Remove the photos `ids` from the lists `scope` names (the viewer is not adjusted: see [`remove_photo`]).
+pub fn drop_many(s: &mut State, ids: &[String], scope: Removal) {
+    let keep = |p: &Photo| !ids.contains(&p.id);
+    match scope {
+        Removal::Everywhere => s.each_list(|list| list.retain(keep)),
+        Removal::AlbumOnly => {
+            s.view_list.retain(keep);
+            s.albums.photos.retain(keep);
+        }
+    }
+}
+
 /// Remove the photo `id` from the lists `scope` names, then show the photo that took its place in the viewer (or close
 /// it).
 pub fn remove_photo(id: &str, scope: Removal) {
@@ -213,13 +244,7 @@ pub fn remove_photo(id: &str, scope: Removal) {
         let mut s = s.borrow_mut();
         let was_viewed = s.viewed().is_some_and(|p| p.id == id);
         let at = s.viewing;
-        match scope {
-            Removal::Everywhere => s.each_list(|list| list.retain(|p| p.id != id)),
-            Removal::AlbumOnly => {
-                s.view_list.retain(|p| p.id != id);
-                s.albums.photos.retain(|p| p.id != id);
-            }
-        }
+        drop_many(&mut s, &[id.to_string()], scope);
         s.note.clear();
         if !was_viewed {
             return Some(None);

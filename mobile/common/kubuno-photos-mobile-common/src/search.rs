@@ -61,6 +61,7 @@ pub fn extend(base: Scope, s: &State) -> Scope {
 pub fn open() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.end_selection();
         s.search.reset();
         s.search.status = HINT.into();
         s.screen = Screen::Search;
@@ -75,6 +76,7 @@ pub fn open() {
 pub fn close() {
     let stale = STATE.with(|s| {
         let mut s = s.borrow_mut();
+        s.end_selection();
         s.search.reset();
         s.screen = Screen::Gallery;
         std::mem::take(&mut s.library_stale)
