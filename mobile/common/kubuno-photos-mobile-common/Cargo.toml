@@ -13,6 +13,8 @@ kubuno-mobile-render  = { workspace = true }
 # The signed-in session (token owner + API client) and the shared sign-in screens (core, core/mobile/common).
 kubuno-mobile-account = { workspace = true }
 kubuno-mobile-signin  = { workspace = true }
+# The platform services (file picker, camera, share sheet, clipboard) the shells install; the app only calls the facade.
+kubuno-mobile-platform = { workspace = true }
 log                   = "0.4"
 # Parsing the Photos server's JSON (the photo listing). Same versions as the account crate's, already in the mobile
 # lockfile, so no new dependency is pulled in.

@@ -17,6 +17,7 @@ mod albums;
 mod controls;
 mod imaging;
 mod net;
+mod platform;
 mod search;
 mod selection;
 mod share;
@@ -879,6 +880,7 @@ fn sign_out() {
 /// calls it first too.
 pub fn setup() {
     controls::register();
+    platform::install_hooks();
     for (key, jpeg) in IMAGES {
         register_image(key, jpeg);
     }
@@ -952,7 +954,10 @@ mod tests {
 
     #[test]
     fn every_screen_renders() {
+        let _ui = testing::ui_lock();
         setup();
+        upload::clear_hooks();
+        share::clear_hooks();
         for src in VIEWS {
             assert!(render_view(src, 1080, 2340, None, None).is_some());
         }

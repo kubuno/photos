@@ -49,7 +49,7 @@ Photos is a **separate process** (a standalone Rust binary listening on port **3
 
 - **Server** - `server/`: Axum on the shared `kubuno-db` layer, running on **PostgreSQL, MySQL/MariaDB or SQLite** (the engine is an administrator choice read at run time - one binary, no rebuild), in a dedicated `photos` schema; migrations for each engine in `server/migrations/`. Proxied requests are authenticated from a signed `X-Kubuno-Auth` token minted by the core, never from plain forwarded headers.
 - **Web** - `web/`: a React bundle built to `entry.js`, consuming `@kubuno/sdk`, `@kubuno/ui` (`@ui`) and `@kubuno/drive` from npm - resolved by the host at runtime via the import map, never re-bundled.
-- **Mobile** - `mobile/`: the Android and iOS app, written in Rust on the shared Kubuno mobile crates (see `mobile/README.md` for what is ported so far).
+- **Mobile** - `mobile/`: the Android and iOS app, written in Rust on the shared Kubuno mobile crates (see `mobile/README.md` for what is ported so far and what is left).
 
 ## Install
 
