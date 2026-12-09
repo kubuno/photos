@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Photos · Viewer - the full-screen viewer (PhotoViewer.kt). Black backdrop, a top bar (back + the photo's date and
-  time + its position in the library) and, under the picture, the photo's basic information and the previous / next
-  buttons. The picture is the <PhotoView/> host control (controls/photo_view.rs): the preview the server derived,
-  fitted inside its box. Dark theme, logical px.
-  Data-bound: the app (lib.rs) publishes "v_date", "v_time", "v_counter", "v_name", "v_details" (size · weight ·
-  format), "v_extra" (camera · position), "v_desc", "prev_label" and "next_label" (empty at either end), and handles
-  close_viewer, view_prev and view_next.
-  Not wired yet (read-only pass): sharing, the favourite toggle, deleting, and the swipe between photos (the
-  previous / next buttons stand in for it).
+  time + its position in the list it was opened from) and, under the picture, the photo's basic information, its
+  actions and the previous / next buttons. The picture is the <PhotoView/> host control (controls/photo_view.rs): the
+  preview the server derived, fitted inside its box. Dark theme, logical px.
+  Data-bound: the app (lib.rs, actions.rs) publishes "v_date", "v_time", "v_counter", "v_name", "v_details" (size ·
+  weight · format), "v_extra" (camera · position), "v_desc", "v_note" (the last action that failed), "prev_label" and
+  "next_label" (empty at either end), and the flags of the action row: v_live (a photo of the library), v_trash (a
+  photo in the trash), v_star_on / v_star_off. Handles close_viewer, view_prev, view_next, toggle_star, edit_desc,
+  ask_trash, restore_photo, ask_delete.
+  Not wired yet: the swipe between photos (the previous / next buttons stand in for it).
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#000000">
@@ -22,12 +23,21 @@
     <Label Text="{Bind v_counter}" Role="Meta" ForeColor="#C8C8C8"/>
   </Stack>
 
-  <!-- Basic information, then the previous / next buttons -->
+  <!-- Basic information, the actions, then the previous / next buttons -->
   <Stack Dock="Bottom" BackColor="#1C1C1C" Gap="2" Padding="16, 12, 16, 8">
     <Label Text="{Bind v_name}" Role="Body" FontWeight="SemiBold" ForeColor="#FFFFFF" Overflow="Ellipsis"/>
     <Label Text="{Bind v_details}" Role="Meta" ForeColor="#C8C8C8" Overflow="Ellipsis"/>
     <Label Text="{Bind v_extra}" Role="Meta" ForeColor="#C8C8C8" Overflow="Ellipsis"/>
     <Label Text="{Bind v_desc}" Role="Meta" ForeColor="#C8C8C8" Overflow="Wrap"/>
+    <Label Text="{Bind v_note}" Role="Meta" ForeColor="#F28B82" Overflow="Wrap"/>
+    <Stack Direction="LeftToRight" CrossAlign="Center" Justify="SpaceBetween" Padding="0, 4, 0, 0">
+      <IconButton x:Name="act_star_off" Visible="{Bind v_star_off}" OnClick="toggle_star" Icon="Star" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
+      <IconButton x:Name="act_star_on" Visible="{Bind v_star_on}" OnClick="toggle_star" Icon="Star" Diameter="44" IconSize="22" IconColor="#FACC15"/>
+      <IconButton x:Name="act_desc" Visible="{Bind v_live}" OnClick="edit_desc" Icon="Pencil" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
+      <IconButton x:Name="act_trash" Visible="{Bind v_live}" OnClick="ask_trash" Icon="Trash2" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
+      <IconButton x:Name="act_restore" Visible="{Bind v_trash}" OnClick="restore_photo" Icon="CornerUpLeft" Diameter="44" IconSize="22" IconColor="#8AB4F8"/>
+      <IconButton x:Name="act_delete" Visible="{Bind v_trash}" OnClick="ask_delete" Icon="Trash2" Diameter="44" IconSize="22" IconColor="#F28B82"/>
+    </Stack>
     <Stack Direction="LeftToRight" CrossAlign="Center" Justify="SpaceBetween">
       <Label x:Name="prev" OnClick="view_prev" Text="{Bind prev_label}" Role="Body" FontWeight="SemiBold"
              ForeColor="#8AB4F8" Padding="0, 12, 24, 8"/>

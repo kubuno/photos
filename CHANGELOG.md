@@ -13,6 +13,11 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: favourite, description and trash from the viewer.** The viewer now has an action row: star or unstar
+  the photo (shown at once, rolled back with a message if the server refuses), edit its description in a dialog, and
+  move it to the trash after a confirmation (the viewer then shows the next photo, or closes on the last one). A photo
+  opened from the trash offers Restore and Delete for good (confirmed, irreversible). Unit tests run the real requests
+  against a fake HTTP server.
 - **Mobile app: browse your photo library from your Kubuno server (read-only first pass).** The Rust mobile app's
   gallery is now driven by the live Photos module instead of sample pictures. It opens the shared sign-in when no
   session is stored (or restores the last one), loads your library newest first and shows it as a scrolling grid of

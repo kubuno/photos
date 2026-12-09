@@ -7,16 +7,17 @@
 //! iOS entry points (`../android`, `../ios`) hand [`APP`] to the shared shell of their OS.
 //!
 //! This module is the view-model: it holds the app state on the UI thread, runs the real Photos server calls off it
-//! ([`net`]), and publishes the state to the data-bound screens. This first functional pass is READ-ONLY: sign in (or
-//! restore the session), load the library as a grid of thumbnails (the first page, then "load more"), and open a photo
-//! in the viewer (its preview and basic information, previous / next). Albums, search, upload, sharing, the favourite
-//! toggle and deleting are still to be ported.
+//! ([`net`]), and publishes the state to the data-bound screens. The actions that change something (favourite, trash,
+//! description, and the following passes) live in [`actions`].
 // Clippy on the Android target wrongly reports the (already `const`) thread-local initializers as non-const.
 #![allow(clippy::missing_const_for_thread_local)]
 
+mod actions;
 mod controls;
 mod imaging;
 mod net;
+#[cfg(test)]
+mod testing;
 
 use std::cell::RefCell;
 
@@ -46,12 +47,19 @@ pub const VIEWER: &str = include_str!("views/viewer.kbview");
 /// The `account.kbview` screen: the signed-in account and sign-out.
 pub const ACCOUNT: &str = include_str!("views/account.kbview");
 
+/// The `confirm_dialog.kbview` screen: confirming a destructive action.
+pub const CONFIRM_DIALOG: &str = include_str!("views/confirm_dialog.kbview");
+/// The `text_dialog.kbview` screen: asking for a short text (a description, a name).
+pub const TEXT_DIALOG: &str = include_str!("views/text_dialog.kbview");
+
 /// Where each wired screen sits in [`VIEWS`].
 const IDX_GALLERY: usize = 0;
 const IDX_VIEWER: usize = 6;
 const IDX_ACCOUNT: usize = 7;
+const IDX_CONFIRM: usize = 8;
+const IDX_TEXT_DIALOG: usize = 9;
 /// Where the shared sign-in screens start in [`VIEWS`].
-const SIGNIN_FIRST: usize = 8;
+const SIGNIN_FIRST: usize = 10;
 
 /// Every screen: the app's own (the gallery first; the screens not wired yet stay for the next passes), then the
 /// shared sign-in screens of the core.
@@ -64,6 +72,8 @@ pub const VIEWS: &[&str] = &[
     SEARCH,
     VIEWER,
     ACCOUNT,
+    CONFIRM_DIALOG,
+    TEXT_DIALOG,
     kubuno_mobile_signin::SERVER,
     kubuno_mobile_signin::LOGIN,
     kubuno_mobile_signin::TOTP,
@@ -98,6 +108,26 @@ enum Screen {
     /// One photo ([`State::viewing`]).
     Viewer,
     Account,
+    /// Confirming a destructive action ([`State::confirm`]).
+    Confirm,
+    /// Asking for a short text ([`State::dialog`]).
+    TextDialog,
+}
+
+/// A destructive action waiting for the user's confirmation.
+#[derive(Clone, Debug, PartialEq)]
+enum Confirm {
+    /// Move a photo to the trash.
+    Trash { id: String, name: String },
+    /// Delete a photo for good.
+    DeleteForever { id: String, name: String },
+}
+
+/// What the text dialog asks for.
+#[derive(Clone, Debug, PartialEq)]
+enum Dialog {
+    /// The description of a photo.
+    Description { id: String },
 }
 
 /// The app state, on the UI thread (the shell runs `setup`, the events and the rendering on one thread). Every change
@@ -121,10 +151,22 @@ struct State {
     /// Whether a "load more" is in flight.
     loading_more: bool,
 
-    /// The photo the viewer is on (an index into [`State::photos`]).
+    /// The photos the viewer pages over: a copy of the list it was opened from (the library, a search, an album).
+    view_list: Vec<Photo>,
+    /// The photo the viewer is on (an index into [`State::view_list`]).
     viewing: Option<usize>,
+    /// The screen the viewer goes back to when it closes.
+    view_return: Screen,
     /// Bumped each time the viewer changes photo or closes, so a late preview is ignored.
     preview_gen: u64,
+    /// The one-line message of the last action that failed or needs saying, in the viewer.
+    note: String,
+
+    /// The screen the dialogs go back to.
+    base: Screen,
+    confirm: Option<Confirm>,
+    dialog: Option<Dialog>,
+    dialog_error: String,
 }
 
 impl State {
@@ -141,14 +183,37 @@ impl State {
             list_gen: 0,
             has_more: false,
             loading_more: false,
+            view_list: Vec::new(),
             viewing: None,
+            view_return: Screen::Gallery,
             preview_gen: 0,
+            note: String::new(),
+            base: Screen::Gallery,
+            confirm: None,
+            dialog: None,
+            dialog_error: String::new(),
         }
+    }
+
+    /// The photos the grid on screen shows (the library; the search and the album add theirs in the next passes).
+    fn grid(&self) -> &[Photo] {
+        &self.photos
+    }
+
+    /// The photo the viewer is on.
+    fn viewed(&self) -> Option<&Photo> {
+        self.viewing.and_then(|i| self.view_list.get(i))
+    }
+
+    /// Run `f` on every list that may hold a copy of a photo, so a change shows everywhere at once.
+    fn each_list(&mut self, mut f: impl FnMut(&mut Vec<Photo>)) {
+        f(&mut self.photos);
+        f(&mut self.view_list);
     }
 
     /// How many rows of [`COLS`] tiles the grid holds.
     fn rows(&self) -> usize {
-        self.photos.len().div_ceil(COLS)
+        self.grid().len().div_ceil(COLS)
     }
 
     /// The line under the grid: the loading state, the action to load the next page, or the count.
@@ -214,19 +279,20 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    let viewed = s.viewing.and_then(|i| s.photos.get(i).map(|p| (i, p)));
+    scope = actions::extend(scope, s);
+    let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
         scope = scope
             .set("v_date", net::fmt_long_date(when).unwrap_or_else(|| "Date inconnue".into()))
             .set("v_time", net::fmt_time(when).unwrap_or_default())
-            .set("v_counter", format!("{} / {}", i + 1, s.photos.len()))
+            .set("v_counter", format!("{} / {}", i + 1, s.view_list.len()))
             .set("v_name", photo.display_name())
             .set("v_details", net::details_line(photo))
             .set("v_extra", net::where_line(photo))
             .set("v_desc", photo.description_text().unwrap_or_default())
             .set("prev_label", if i > 0 { "Précédente" } else { "" })
-            .set("next_label", if i + 1 < s.photos.len() { "Suivante" } else { "" });
+            .set("next_label", if i + 1 < s.view_list.len() { "Suivante" } else { "" });
     }
     scope
 }
@@ -246,7 +312,7 @@ fn sync_grid() {
     let (cells, slots) = STATE.with(|s| {
         let s = s.borrow();
         let cells: Vec<Cell> = s
-            .photos
+            .grid()
             .iter()
             .map(|p| Cell { id: p.id.clone(), has_thumb: p.has_thumbnail, video: p.is_video(), starred: p.is_starred })
             .collect();
@@ -262,6 +328,8 @@ fn view_index() -> usize {
         Screen::Gallery => IDX_GALLERY,
         Screen::Viewer => IDX_VIEWER,
         Screen::Account => IDX_ACCOUNT,
+        Screen::Confirm => IDX_CONFIRM,
+        Screen::TextDialog => IDX_TEXT_DIALOG,
     }
 }
 
@@ -283,6 +351,14 @@ fn on_event(ev: &TapEvent) {
         "close_viewer" => close_viewer(),
         "view_prev" => step_viewer(-1),
         "view_next" => step_viewer(1),
+        "toggle_star" => actions::toggle_star(),
+        "ask_trash" => actions::ask_trash(),
+        "ask_delete" => actions::ask_delete(),
+        "restore_photo" => actions::restore_photo(),
+        "edit_desc" => actions::start_description(),
+        "confirm_yes" => actions::confirm_yes(),
+        "dialog_ok" => actions::dialog_ok(),
+        "close_dialog" => actions::close_dialog(),
         "open_account" => open_account(),
         "close_account" => close_account(),
         "sign_out" => sign_out(),
@@ -313,6 +389,7 @@ fn load_current() {
         s.has_more = false;
         s.loading_more = false;
         s.viewing = None;
+        s.view_list.clear();
         s.preview_gen = s.preview_gen.wrapping_add(1);
         if s.screen == Screen::Viewer {
             s.screen = Screen::Gallery;
@@ -402,10 +479,13 @@ fn open_photo(item: Option<usize>, col: usize) {
     let index = row * COLS + col;
     let opened = STATE.with(|s| {
         let mut s = s.borrow_mut();
-        if index >= s.photos.len() {
+        if index >= s.grid().len() {
             return false;
         }
+        s.view_list = s.grid().to_vec();
         s.viewing = Some(index);
+        s.view_return = s.screen;
+        s.note.clear();
         s.screen = Screen::Viewer;
         true
     });
@@ -420,8 +500,9 @@ fn step_viewer(delta: isize) {
     let moved = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let current = s.viewing?;
-        let target = current.checked_add_signed(delta).filter(|&i| i < s.photos.len())?;
+        let target = current.checked_add_signed(delta).filter(|&i| i < s.view_list.len())?;
         s.viewing = Some(target);
+        s.note.clear();
         Some(target)
     });
     if let Some(index) = moved {
@@ -436,9 +517,12 @@ fn close_viewer() {
         let mut s = s.borrow_mut();
         s.preview_gen = s.preview_gen.wrapping_add(1);
         s.viewing = None;
-        s.screen = Screen::Gallery;
+        s.view_list.clear();
+        s.note.clear();
+        s.screen = s.view_return;
     });
     photo_view::clear();
+    sync_grid();
     publish();
 }
 
@@ -446,7 +530,7 @@ fn close_viewer() {
 /// photo the server made no preview for, gets a note instead and nothing is fetched (the server would answer the
 /// original file, which can be far bigger than the preview).
 fn start_preview(index: usize) {
-    let photo = STATE.with(|s| s.borrow().photos.get(index).cloned());
+    let photo = STATE.with(|s| s.borrow().view_list.get(index).cloned());
     let Some(photo) = photo else { return };
     let gen = STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -523,6 +607,11 @@ fn begin_sign_in() {
         s.has_more = false;
         s.loading_more = false;
         s.viewing = None;
+        s.view_list.clear();
+        s.confirm = None;
+        s.dialog = None;
+        s.dialog_error.clear();
+        s.note.clear();
         s.list_gen = s.list_gen.wrapping_add(1);
         s.preview_gen = s.preview_gen.wrapping_add(1);
     });
@@ -643,6 +732,7 @@ mod tests {
             has_thumbnail: true,
             has_preview: true,
             is_starred: false,
+            is_trashed: false,
             description: None,
         }
     }
@@ -676,6 +766,8 @@ mod tests {
         assert_eq!(VIEWS[IDX_GALLERY], GALLERY);
         assert_eq!(VIEWS[IDX_VIEWER], VIEWER);
         assert_eq!(VIEWS[IDX_ACCOUNT], ACCOUNT);
+        assert_eq!(VIEWS[IDX_CONFIRM], CONFIRM_DIALOG);
+        assert_eq!(VIEWS[IDX_TEXT_DIALOG], TEXT_DIALOG);
         assert_eq!(VIEWS[SIGNIN_FIRST], kubuno_mobile_signin::SERVER);
         assert_eq!(VIEWS.len(), SIGNIN_FIRST + 3);
     }
@@ -785,6 +877,7 @@ mod tests {
             let mut s = s.borrow_mut();
             s.photos[0].mime_type = "video/mp4".into();
             s.photos[1].has_preview = false;
+            s.view_list = s.photos.clone();
         });
         start_preview(0);
         assert_eq!(photo_view::state_name(), "note");

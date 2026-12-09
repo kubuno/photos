@@ -6,8 +6,9 @@
 //! posts the result back to the UI thread with the renderer's `post_ui`. The listing is parsed into the small
 //! [`Photo`] record the screens bind to; the parsing and the French formatters are unit-tested off-device.
 //!
-//! This pass is read-only: listing the library, and fetching one photo's thumbnail or preview (both JPEGs the server
-//! derives at upload). No call here changes anything on the server.
+//! Listing the library, fetching a photo's thumbnail or preview (both JPEGs the server derives at upload), and the calls
+//! that change something: the favourite flag and the description (`PATCH /{id}`), the trash (`/trash`, `/restore`,
+//! `DELETE`), the albums, the upload and the public links.
 
 use kubuno_mobile_account::{ApiClient, ApiError, ApiRequest};
 use serde::Deserialize;
@@ -59,6 +60,9 @@ pub struct Photo {
     pub has_preview: bool,
     #[serde(default)]
     pub is_starred: bool,
+    /// Whether the photo is in the trash (the trash listing returns such photos).
+    #[serde(default)]
+    pub is_trashed: bool,
     #[serde(default)]
     pub description: Option<String>,
 }
@@ -165,6 +169,38 @@ pub async fn thumbnail(api: &ApiClient, id: &str) -> Result<Vec<u8>, ApiError> {
 /// `imaging::decode_limited` and handles a refusal.
 pub async fn preview(api: &ApiClient, id: &str) -> Result<Vec<u8>, ApiError> {
     Ok(api.send(ApiRequest::get(format!("{PHOTOS}{id}/preview"))).await?.body)
+}
+
+/// Set or clear the favourite flag of a photo (`PATCH /{id}`).
+pub async fn set_starred(api: &ApiClient, id: &str, starred: bool) -> Result<(), ApiError> {
+    let body = serde_json::json!({ "is_starred": starred });
+    api.send(ApiRequest::patch(format!("{PHOTOS}{id}")).json(body)).await?;
+    Ok(())
+}
+
+/// Replace the description of a photo (`PATCH /{id}`); an empty text clears it.
+pub async fn set_description(api: &ApiClient, id: &str, description: &str) -> Result<(), ApiError> {
+    let body = serde_json::json!({ "description": description });
+    api.send(ApiRequest::patch(format!("{PHOTOS}{id}")).json(body)).await?;
+    Ok(())
+}
+
+/// Move a photo to the trash (`POST /{id}/trash`): it can be restored.
+pub async fn trash(api: &ApiClient, id: &str) -> Result<(), ApiError> {
+    api.send(ApiRequest::post(format!("{PHOTOS}{id}/trash"))).await?;
+    Ok(())
+}
+
+/// Take a photo out of the trash (`POST /{id}/restore`).
+pub async fn restore(api: &ApiClient, id: &str) -> Result<(), ApiError> {
+    api.send(ApiRequest::post(format!("{PHOTOS}{id}/restore"))).await?;
+    Ok(())
+}
+
+/// Delete a photo for good (`DELETE /{id}`): not undoable.
+pub async fn delete_forever(api: &ApiClient, id: &str) -> Result<(), ApiError> {
+    api.send(ApiRequest::delete(format!("{PHOTOS}{id}"))).await?;
+    Ok(())
 }
 
 /// Build a [`Page`] from the photos a listing returned: drop the entries whose id could not be put in a URL path (the
@@ -309,6 +345,7 @@ mod tests {
             has_thumbnail: true,
             has_preview: true,
             is_starred: false,
+            is_trashed: false,
             description: None,
         }
     }
