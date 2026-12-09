@@ -1,7 +1,7 @@
 # Kubuno Photos - mobile app
 
-The Android and iOS app of Kubuno Photos, written in Rust with Kubuno views (`.kbview`), and laid out like the
-desktop app (`../desktop`): one Cargo workspace (`Cargo.toml`), one folder per role.
+The Android and iOS app of Kubuno Photos, written in Rust with Kubuno views (`.kbview`), and laid out by
+platform: one Cargo workspace (`Cargo.toml`), one folder per role.
 
 ```
 mobile/
@@ -14,7 +14,7 @@ mobile/
 ```
 
 The screens are rendered by the **shared Kubuno mobile renderer** and run by the **shared Android / iOS shells** -
-both in the core repository (`core/mobile`), common to every module's mobile app. This repository holds the
+both in the core repository (`core/mobile`, consumed through its published `mobile-v0.1.1-alpha` tag), common to every module's mobile app. This repository holds the
 Kubuno Photos app only.
 
 In Visual Studio the projects are in the module's solution, under `Mobile/Common`, `Mobile/Android` and
@@ -42,7 +42,7 @@ server has no people or places, so there is nothing to port for them.
 
 ## Build
 
-The core repository is expected next to this one (`../../core`), until core publishes a mobile tag.
+The shared mobile crates are pulled from the core repository through a pinned git tag (`mobile-v0.1.1-alpha`); no sibling checkout is needed. An iOS build requires a Mac; an Android build requires the Android SDK and NDK.
 
 ```bash
 # Portable app: tests, and the screens rendered to PNG files (any OS).

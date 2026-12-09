@@ -49,7 +49,7 @@ Photos is a **separate process** (a standalone Rust binary listening on port **3
 
 - **Server** - `server/`: Axum on the shared `kubuno-db` layer, running on **PostgreSQL, MySQL/MariaDB or SQLite** (the engine is an administrator choice read at run time - one binary, no rebuild), in a dedicated `photos` schema; migrations for each engine in `server/migrations/`. Proxied requests are authenticated from a signed `X-Kubuno-Auth` token minted by the core, never from plain forwarded headers.
 - **Web** - `web/`: a React bundle built to `entry.js`, consuming `@kubuno/sdk`, `@kubuno/ui` (`@ui`) and `@kubuno/drive` from npm - resolved by the host at runtime via the import map, never re-bundled.
-- **Mobile** - `mobile/`: the mobile apps (see `mobile/README.md`).
+- **Mobile** - `mobile/`: the Android and iOS app, written in Rust on the shared Kubuno mobile crates (see `mobile/README.md` for what is ported so far).
 
 ## Install
 
@@ -76,6 +76,10 @@ bash build_kbpkg.sh --install              # build, install into the module stor
 > Shared dependencies come from Kubuno - no `kubuno/core` checkout required:
 > - **Rust** - shared crates via tagged git dependencies on `kubuno/core`.
 > - **Frontend** - `@kubuno/sdk`, `@kubuno/ui`, `@kubuno/drive` from the `@kubuno` npm scope.
+
+### Visual Studio
+
+The repository is a Visual Studio Community solution: open `Kubuno.Photos.slnx` to get the Rust server (`server/Kubuno.Photos.Server.rsproj`) and the web frontend (`web/Kubuno.Photos.Web.esproj`) side by side, the server depending on the web build. The Kubuno Visual Studio extension (`vskubuno`) provides the Rust project system and tooling; the command-line builds above work the same without it.
 
 ## Tech stack
 
