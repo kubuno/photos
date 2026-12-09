@@ -203,6 +203,38 @@ pub async fn delete_forever(api: &ApiClient, id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The original bytes of a photo (`GET /{id}/download`), for sharing it from the device.
+pub async fn download_original(api: &ApiClient, id: &str) -> Result<Vec<u8>, ApiError> {
+    let req = ApiRequest::get(format!("{PHOTOS}{id}/download")).timeout(std::time::Duration::from_secs(300));
+    Ok(api.send(req).await?.body)
+}
+
+/// Create a public link to a photo (`POST /shares`) and return its address on the server: the downscaled picture for a
+/// photo (always viewable), the original for a video (the server derives no preview of it).
+pub async fn share_link(api: &ApiClient, photo: &Photo) -> Result<String, ApiError> {
+    #[derive(Deserialize)]
+    struct Out {
+        share: Share,
+    }
+    #[derive(Deserialize)]
+    struct Share {
+        #[serde(default)]
+        token: String,
+    }
+    let body = serde_json::json!({ "photo_id": photo.id });
+    let out: Out = api.send(ApiRequest::post(format!("{PHOTOS}shares")).json(body)).await?.json()?;
+    if out.share.token.is_empty() || !is_safe_token(&out.share.token) {
+        return Err(ApiError::Decode("the share has no usable token".into()));
+    }
+    let leaf = if photo.is_video() { "download" } else { "preview" };
+    Ok(format!("{}{PHOTOS}share/{}/{leaf}", api.base_url().trim_end_matches('/'), out.share.token))
+}
+
+/// Whether a share token is made only of URL-safe base64 characters.
+pub(crate) fn is_safe_token(token: &str) -> bool {
+    !token.is_empty() && token.len() <= 128 && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// The Photos albums endpoints.
 const ALBUMS: &str = "/api/v1/photos/albums";
 

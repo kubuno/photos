@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Photos · Share: the public link of the photo on screen and the original file. Data: share_link (+ has_share_link),
+  share_status (what happened). Events: close_share, copy_link, send_original.
+-->
+<Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
+       Layout="Dock" BackColor="#FFFFFF">
+  <Stack Dock="Top">
+    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="8" Height="56" Padding="8, 0, 12, 0" BackColor="#FFFFFF">
+      <IconButton x:Name="share_back" OnClick="close_share" Icon="ArrowLeft" Diameter="40" IconSize="22" IconColor="#5F6368"/>
+      <Label Stack.Fill="true" Text="Partager" Role="Subtitle" FontWeight="SemiBold" ForeColor="#202124"/>
+    </Stack>
+    <Separator/>
+  </Stack>
+  <ScrollArea Dock="Fill">
+    <Stack Gap="16" Padding="20, 20, 20, 24">
+      <Label Text="Lien public" Role="Body" FontWeight="SemiBold" ForeColor="#202124"/>
+      <Label Visible="{Bind has_share_link}" Text="{Bind share_link}" Role="Meta" ForeColor="#1A73E8" Overflow="Wrap"/>
+      <Button x:Name="share_copy" Visible="{Bind has_share_link}" Text="Copier le lien" Variant="Primary" Size="Lg" OnClick="copy_link"/>
+      <Label Text="Original" Role="Body" FontWeight="SemiBold" ForeColor="#202124" Padding="0, 8, 0, 0"/>
+      <Button x:Name="share_original" Text="Envoyer le fichier original" Variant="Ghost" Size="Lg" OnClick="send_original"/>
+      <Label Text="{Bind share_status}" Role="Meta" ForeColor="#5F6368" Overflow="Wrap"/>
+    </Stack>
+  </ScrollArea>
+</Panel>

@@ -35,6 +35,7 @@
       <IconButton x:Name="act_star_off" Visible="{Bind v_star_off}" OnClick="toggle_star" Icon="Star" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
       <IconButton x:Name="act_star_on" Visible="{Bind v_star_on}" OnClick="toggle_star" Icon="Star" Diameter="44" IconSize="22" IconColor="#FACC15"/>
       <IconButton x:Name="act_album" Visible="{Bind v_live}" OnClick="add_to_album" Icon="FolderPlus" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
+      <IconButton x:Name="act_share" Visible="{Bind v_live}" OnClick="share_photo" Icon="Share2" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
       <IconButton x:Name="act_desc" Visible="{Bind v_live}" OnClick="edit_desc" Icon="Pencil" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
       <IconButton x:Name="act_unalbum" Visible="{Bind v_in_album}" OnClick="remove_from_album" Icon="X" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>
       <IconButton x:Name="act_cover" Visible="{Bind v_in_album}" OnClick="set_cover" Icon="Image" Diameter="44" IconSize="22" IconColor="#FFFFFF"/>

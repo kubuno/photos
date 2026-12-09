@@ -13,6 +13,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: share a photo.** The viewer has a Share button opening a screen that creates a public link to the photo
+  (copyable) and can hand the original file to the OS share sheet. The clipboard and the file hand-off are provided by
+  the Android / iOS shell through documented hooks (`set_clipboard_hook`, `set_share_hook`); until a shell installs
+  them the screen says so.
 - **Mobile app: upload photos and videos from the device.** The Créer tab offers « Prendre une photo », « Filmer une
   vidéo » and « Importer depuis l'appareil ». What the device picks or captures is sent to your library (one request
   per file, read piece by piece, files up to 200 MB) and followed on a Transferts screen with its progress, the

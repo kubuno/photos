@@ -19,6 +19,7 @@ mod imaging;
 mod net;
 mod search;
 mod selection;
+mod share;
 #[cfg(test)]
 mod testing;
 mod transfers;
@@ -30,6 +31,7 @@ use kubuno_mobile_account::{platform_store, spawn, ApiClient, ApiError, ErrorCla
 use kubuno_mobile_render::tiny_skia::Pixmap;
 use kubuno_mobile_render::{post_ui, register_image, set_data, App, Scope, TapEvent};
 
+pub use share::{set_clipboard_hook, set_share_hook};
 pub use transfers::upload_files;
 pub use upload::{set_capture_hook, set_picker, CaptureKind, PickedFile, Reader};
 
@@ -61,6 +63,8 @@ pub const CONFIRM_DIALOG: &str = include_str!("views/confirm_dialog.kbview");
 pub const TEXT_DIALOG: &str = include_str!("views/text_dialog.kbview");
 /// The `album_picker.kbview` screen: choosing the album a photo goes into.
 pub const ALBUM_PICKER: &str = include_str!("views/album_picker.kbview");
+/// The `share.kbview` screen: the public link and the original of a photo.
+pub const SHARE: &str = include_str!("views/share.kbview");
 /// The `transfers.kbview` screen: the uploads of this session.
 pub const TRANSFERS: &str = include_str!("views/transfers.kbview");
 
@@ -76,8 +80,9 @@ const IDX_CONFIRM: usize = 8;
 const IDX_TEXT_DIALOG: usize = 9;
 const IDX_ALBUM_PICKER: usize = 10;
 const IDX_TRANSFERS: usize = 11;
+const IDX_SHARE: usize = 12;
 /// Where the shared sign-in screens start in [`VIEWS`].
-const SIGNIN_FIRST: usize = 12;
+const SIGNIN_FIRST: usize = 13;
 
 /// Every screen: the app's own (the gallery first; the screens not wired yet stay for the next passes), then the
 /// shared sign-in screens of the core.
@@ -94,6 +99,7 @@ pub const VIEWS: &[&str] = &[
     TEXT_DIALOG,
     ALBUM_PICKER,
     TRANSFERS,
+    SHARE,
     kubuno_mobile_signin::SERVER,
     kubuno_mobile_signin::LOGIN,
     kubuno_mobile_signin::TOTP,
@@ -132,6 +138,8 @@ enum Screen {
     Create,
     /// The uploads of this session.
     Transfers,
+    /// The public link and the original of the photo on screen.
+    Share,
     /// The Albums tab: the albums as cards.
     Albums,
     /// One album, full screen, as a grid.
@@ -208,6 +216,7 @@ struct State {
     pick_ids: Vec<String>,
     picker_return: Screen,
     /// The uploads of this session, and the line the transfers screen shows when there is something to say.
+    share: share::ShareState,
     transfers: Vec<transfers::Transfer>,
     transfers_note: String,
     next_transfer: u64,
@@ -251,6 +260,7 @@ impl State {
             sel_owner: Screen::Gallery,
             pick_ids: Vec::new(),
             picker_return: Screen::Viewer,
+            share: share::ShareState::new(),
             transfers: Vec::new(),
             transfers_note: String::new(),
             next_transfer: 0,
@@ -268,7 +278,7 @@ impl State {
     /// The screen whose grid is the one on screen or under the viewer and its dialogs.
     fn grid_owner(&self) -> Screen {
         let under = |screen: Screen| match screen {
-            Screen::Viewer => self.view_return,
+            Screen::Viewer | Screen::Share => self.view_return,
             Screen::AlbumPicker if self.picker_return == Screen::Viewer => self.view_return,
             Screen::AlbumPicker => self.picker_return,
             other => other,
@@ -380,7 +390,7 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    scope = transfers::extend(selection::extend(albums::extend(search::extend(actions::extend(scope, s), s), s), s), s);
+    scope = share::extend(transfers::extend(selection::extend(albums::extend(search::extend(actions::extend(scope, s), s), s), s), s), s);
     let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
@@ -435,6 +445,7 @@ fn view_index() -> usize {
         Screen::Gallery => IDX_GALLERY,
         Screen::Create => IDX_CREATE,
         Screen::Transfers => IDX_TRANSFERS,
+        Screen::Share => IDX_SHARE,
         Screen::Albums => IDX_ALBUMS,
         Screen::Album => IDX_ALBUM,
         Screen::AlbumPicker => IDX_ALBUM_PICKER,
@@ -505,6 +516,10 @@ fn on_event(ev: &TapEvent) {
         "ask_trash" => actions::ask_trash(),
         "ask_delete" => actions::ask_delete(),
         "restore_photo" => actions::restore_photo(),
+        "share_photo" => share::start(),
+        "close_share" => share::close(),
+        "copy_link" => share::copy_link(),
+        "send_original" => share::send_original(),
         "edit_desc" => actions::start_description(),
         "confirm_yes" => actions::confirm_yes(),
         "dialog_ok" => actions::dialog_ok(),
@@ -783,6 +798,7 @@ fn begin_sign_in() {
         s.search.reset();
         s.albums.reset();
         s.transfers.clear();
+        s.share = share::ShareState::new();
         s.transfers_note.clear();
         s.create_note.clear();
         s.selecting = false;
