@@ -13,6 +13,11 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: albums.** The Albums tab shows your albums as cards with their cover and item count; tap one to open
+  it as a grid. Create an album, rename it or delete it (after a confirmation: its photos stay in your library) from
+  the Albums tab and the album screen. From the viewer, add the photo on screen to an album through a picker (or create
+  a new album with it, which becomes its cover), and, inside an album, take the photo out of the album without deleting
+  it or make it the album cover. The bottom navigation switches between Photos and Albums.
 - **Mobile app: search.** The search button of the gallery opens a full-screen search: type a keyword and press Enter,
   or pick a category (Favoris, Vidéos, Corbeille); the results are a grid of thumbnails that open in the viewer, which
   pages over the results. Photos opened from the trash can be restored or deleted for good, and the gallery reloads

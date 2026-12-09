@@ -13,6 +13,7 @@
 #![allow(clippy::missing_const_for_thread_local)]
 
 mod actions;
+mod albums;
 mod controls;
 mod imaging;
 mod net;
@@ -52,16 +53,21 @@ pub const ACCOUNT: &str = include_str!("views/account.kbview");
 pub const CONFIRM_DIALOG: &str = include_str!("views/confirm_dialog.kbview");
 /// The `text_dialog.kbview` screen: asking for a short text (a description, a name).
 pub const TEXT_DIALOG: &str = include_str!("views/text_dialog.kbview");
+/// The `album_picker.kbview` screen: choosing the album a photo goes into.
+pub const ALBUM_PICKER: &str = include_str!("views/album_picker.kbview");
 
 /// Where each wired screen sits in [`VIEWS`].
 const IDX_GALLERY: usize = 0;
+const IDX_ALBUM: usize = 1;
+const IDX_ALBUMS: usize = 2;
 const IDX_SEARCH: usize = 5;
 const IDX_VIEWER: usize = 6;
 const IDX_ACCOUNT: usize = 7;
 const IDX_CONFIRM: usize = 8;
 const IDX_TEXT_DIALOG: usize = 9;
+const IDX_ALBUM_PICKER: usize = 10;
 /// Where the shared sign-in screens start in [`VIEWS`].
-const SIGNIN_FIRST: usize = 10;
+const SIGNIN_FIRST: usize = 11;
 
 /// Every screen: the app's own (the gallery first; the screens not wired yet stay for the next passes), then the
 /// shared sign-in screens of the core.
@@ -76,6 +82,7 @@ pub const VIEWS: &[&str] = &[
     ACCOUNT,
     CONFIRM_DIALOG,
     TEXT_DIALOG,
+    ALBUM_PICKER,
     kubuno_mobile_signin::SERVER,
     kubuno_mobile_signin::LOGIN,
     kubuno_mobile_signin::TOTP,
@@ -110,6 +117,12 @@ enum Screen {
     /// One photo ([`State::viewing`]).
     Viewer,
     Account,
+    /// The Albums tab: the albums as cards.
+    Albums,
+    /// One album, full screen, as a grid.
+    Album,
+    /// Choosing the album the photo on screen goes into.
+    AlbumPicker,
     /// The search: a keyword, a category and the results as a grid.
     Search,
     /// Confirming a destructive action ([`State::confirm`]).
@@ -125,6 +138,8 @@ enum Confirm {
     Trash { id: String, name: String },
     /// Delete a photo for good.
     DeleteForever { id: String, name: String },
+    /// Delete an album (its photos stay in the library).
+    DeleteAlbum { id: String, name: String },
 }
 
 /// What the text dialog asks for.
@@ -132,6 +147,10 @@ enum Confirm {
 enum Dialog {
     /// The description of a photo.
     Description { id: String },
+    /// The name of a new album; `with_photo` goes into it.
+    AlbumNew { with_photo: Option<String> },
+    /// The new name of an album.
+    AlbumRename { id: String },
 }
 
 /// The app state, on the UI thread (the shell runs `setup`, the events and the rendering on one thread). Every change
@@ -165,6 +184,8 @@ struct State {
     preview_gen: u64,
     /// The one-line message of the last action that failed or needs saying, in the viewer.
     note: String,
+    /// The albums screens.
+    albums: albums::AlbumsState,
     /// The search screen.
     search: search::SearchState,
     /// Something came back from the trash since the library was loaded: reload it when the gallery is back.
@@ -196,6 +217,7 @@ impl State {
             view_return: Screen::Gallery,
             preview_gen: 0,
             note: String::new(),
+            albums: albums::AlbumsState::new(),
             search: search::SearchState::new(),
             library_stale: false,
             base: Screen::Gallery,
@@ -209,8 +231,8 @@ impl State {
     fn grid_owner(&self) -> Screen {
         match self.screen {
             Screen::Viewer => self.view_return,
-            Screen::Confirm | Screen::TextDialog if self.base == Screen::Viewer => self.view_return,
-            Screen::Confirm | Screen::TextDialog => self.base,
+            Screen::Confirm | Screen::TextDialog | Screen::AlbumPicker if self.base == Screen::Viewer => self.view_return,
+            Screen::Confirm | Screen::TextDialog | Screen::AlbumPicker => self.base,
             other => other,
         }
     }
@@ -219,6 +241,7 @@ impl State {
     fn grid(&self) -> &[Photo] {
         match self.grid_owner() {
             Screen::Search => &self.search.results,
+            Screen::Album => &self.albums.photos,
             _ => &self.photos,
         }
     }
@@ -233,6 +256,7 @@ impl State {
         f(&mut self.photos);
         f(&mut self.view_list);
         f(&mut self.search.results);
+        f(&mut self.albums.photos);
     }
 
     /// How many rows of [`COLS`] tiles the grid holds.
@@ -303,7 +327,7 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    scope = search::extend(actions::extend(scope, s), s);
+    scope = albums::extend(search::extend(actions::extend(scope, s), s), s);
     let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
@@ -350,6 +374,9 @@ fn view_index() -> usize {
     match screen() {
         Screen::SignIn => SIGNIN_FIRST + kubuno_mobile_signin::view_index(),
         Screen::Gallery => IDX_GALLERY,
+        Screen::Albums => IDX_ALBUMS,
+        Screen::Album => IDX_ALBUM,
+        Screen::AlbumPicker => IDX_ALBUM_PICKER,
         Screen::Search => IDX_SEARCH,
         Screen::Viewer => IDX_VIEWER,
         Screen::Account => IDX_ACCOUNT,
@@ -376,6 +403,22 @@ fn on_event(ev: &TapEvent) {
         "close_viewer" => close_viewer(),
         "view_prev" => step_viewer(-1),
         "view_next" => step_viewer(1),
+        "show_photos" => show_photos(),
+        "show_albums" => albums::show(),
+        "new_album" => albums::start_new(),
+        "open_album_0" => albums::open(ev.item, 0),
+        "open_album_1" => albums::open(ev.item, 1),
+        "close_album" => albums::close(),
+        "rename_album" => albums::start_rename(),
+        "delete_album" => albums::ask_delete(),
+        "refresh_albums" => albums::load(),
+        "refresh_album" => albums::reload_open(),
+        "add_to_album" => albums::open_picker(),
+        "pick_album" => albums::pick(ev.item),
+        "close_picker" => albums::close_picker(),
+        "new_album_with_photo" => albums::start_new_with_photo(),
+        "remove_from_album" => albums::remove_current(),
+        "set_cover" => albums::set_cover_current(),
         "open_search" => search::open(),
         "close_search" => search::close(),
         "search_submit" => search::run(),
@@ -395,6 +438,17 @@ fn on_event(ev: &TapEvent) {
         "sign_out" => sign_out(),
         _ => {}
     }
+}
+
+fn set_screen(next: Screen) {
+    STATE.with(|s| s.borrow_mut().screen = next);
+    publish();
+}
+
+/// The Photos tab: the library grid (what the other tabs go back to).
+fn show_photos() {
+    set_screen(Screen::Gallery);
+    sync_grid();
 }
 
 // ── The library ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -640,6 +694,7 @@ fn begin_sign_in() {
         s.viewing = None;
         s.view_list.clear();
         s.search.reset();
+        s.albums.reset();
         s.library_stale = false;
         s.confirm = None;
         s.dialog = None;

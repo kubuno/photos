@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Photos · Albums - the Collections tab (CollectionsTabContent) from PhotosApp.kt. The "Albums" title and a
-  2-column grid of AlbumCard (square cover + name + item count), with the floating bottom NavPill (Albums
-  active). Covers are coloured placeholders on the device renderer. Light theme, logical px (~390 wide).
+  Photos · Albums - the Collections tab (CollectionsTabContent) from PhotosApp.kt. The "Albums" title with a "new album"
+  button and a 2-column grid of cards (square cover + name + item count), with the floating bottom NavPill (Albums
+  active). Data: "album_rows", one item per row of two cards (a0_has / a1_has, a0_name, a0_count, a0_cover (the image
+  key of the cover, empty when none), a0_no_cover, and the same for a1_), albums_has_status + albums_status (loading /
+  empty / error line; a tap reloads). Events: open_album_0 / open_album_1 (the row in ev.item), new_album,
+  refresh_albums, and the navigation (show_photos, show_create, open_search). Light theme, logical px (~390 wide).
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
 
-  <Stack Dock="Top">
-    <Label Text="Albums" Role="Title" FontWeight="SemiBold" ForeColor="#202124" Padding="16, 16, 16, 8"/>
+  <Stack Dock="Top" Direction="LeftToRight" CrossAlign="Center" Gap="8" Padding="16, 10, 8, 6">
+    <Label Stack.Fill="true" Text="Albums" Role="Title" FontWeight="SemiBold" ForeColor="#202124"/>
+    <IconButton x:Name="new_album_btn" OnClick="new_album" Icon="Plus" Diameter="44" IconSize="24" IconColor="#1A73E8"/>
   </Stack>
 
   <!-- Floating bottom nav pill + detached round search button (Albums active) -->
@@ -16,19 +20,19 @@
     <Stack Direction="LeftToRight" CrossAlign="Center" Gap="10">
       <Stack Direction="LeftToRight" CrossAlign="Center" Gap="4" BackColor="#FFFFFF" CornerRadius="9999"
              Elevation="Lg" Padding="8, 6, 8, 6">
-        <Stack CrossAlign="Center" Justify="Center" Padding="14, 8, 14, 8">
+        <Stack x:Name="tab_photos" OnClick="show_photos" CrossAlign="Center" Justify="Center" Padding="14, 8, 14, 8">
           <Icon Name="Images" Size="22" ForeColor="#5F6368"/>
         </Stack>
-        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999"
+        <Stack x:Name="tab_albums" OnClick="show_albums" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#E8F0FE" CornerRadius="9999"
                Padding="14, 8, 14, 8">
           <Icon Name="Layers" Size="22" ForeColor="#1A73E8"/>
           <Label Text="Albums" Role="Caption" FontWeight="SemiBold" ForeColor="#1A73E8"/>
         </Stack>
-        <Stack CrossAlign="Center" Justify="Center" Padding="14, 8, 14, 8">
+        <Stack x:Name="tab_create" OnClick="show_create" CrossAlign="Center" Justify="Center" Padding="14, 8, 14, 8">
           <Icon Name="CirclePlus" Size="22" ForeColor="#5F6368"/>
         </Stack>
       </Stack>
-      <Stack CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Lg"
+      <Stack x:Name="search_btn" OnClick="open_search" CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Lg"
              Width="52" Height="52">
         <Icon Name="Search" Size="22" ForeColor="#202124"/>
       </Stack>
@@ -38,31 +42,27 @@
   <ScrollArea Dock="Fill">
     <Stack Gap="12" Padding="12, 4, 12, 12">
 
-      <Stack Direction="LeftToRight" Gap="12">
-        <Stack Stack.Fill="true" Gap="6">
-          <Stack Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="hero2"/>
-          <Label Text="Vacances 2026" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
-          <Label Text="128 éléments" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
-        </Stack>
-        <Stack Stack.Fill="true" Gap="6">
-          <Stack Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="p06"/>
-          <Label Text="Famille" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
-          <Label Text="64 éléments" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
-        </Stack>
-      </Stack>
+      <Label x:Name="albums_status_line" Visible="{Bind albums_has_status}" OnClick="refresh_albums" Text="{Bind albums_status}"
+             Role="Body" ForeColor="#5F6368" Overflow="Wrap" TextAlign="TopCenter" Padding="24, 24, 24, 8"/>
 
-      <Stack Direction="LeftToRight" Gap="12">
-        <Stack Stack.Fill="true" Gap="6">
-          <Stack Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="p08"/>
-          <Label Text="Anniversaire de Léa" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
-          <Label Text="42 éléments" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
+      <Repeater Items="album_rows" Gap="12">
+        <Stack Direction="LeftToRight" Gap="12">
+          <Stack Stack.Fill="true" Gap="6">
+            <Stack x:Name="album_card_0" Visible="{Bind a0_has}" OnClick="open_album_0" Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="{Bind a0_cover}" CrossAlign="Center" Justify="Center">
+              <Icon Visible="{Bind a0_no_cover}" Name="Images" Size="40" ForeColor="#BDC1C6"/>
+            </Stack>
+            <Label Visible="{Bind a0_has}" Text="{Bind a0_name}" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
+            <Label Visible="{Bind a0_has}" Text="{Bind a0_count}" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
+          </Stack>
+          <Stack Stack.Fill="true" Gap="6">
+            <Stack x:Name="album_card_1" Visible="{Bind a1_has}" OnClick="open_album_1" Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="{Bind a1_cover}" CrossAlign="Center" Justify="Center">
+              <Icon Visible="{Bind a1_no_cover}" Name="Images" Size="40" ForeColor="#BDC1C6"/>
+            </Stack>
+            <Label Visible="{Bind a1_has}" Text="{Bind a1_name}" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
+            <Label Visible="{Bind a1_has}" Text="{Bind a1_count}" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
+          </Stack>
         </Stack>
-        <Stack Stack.Fill="true" Gap="6">
-          <Stack Height="162" BackColor="#E0E0E0" CornerRadius="8" Image="p12"/>
-          <Label Text="Randonnées" Role="Body" FontWeight="Medium" ForeColor="#202124" Overflow="Ellipsis" Padding="4, 0, 0, 0"/>
-          <Label Text="31 éléments" Role="Meta" ForeColor="#5F6368" Padding="4, 0, 0, 0"/>
-        </Stack>
-      </Stack>
+      </Repeater>
 
     </Stack>
   </ScrollArea>

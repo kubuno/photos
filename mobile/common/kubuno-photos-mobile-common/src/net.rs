@@ -203,6 +203,105 @@ pub async fn delete_forever(api: &ApiClient, id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The Photos albums endpoints.
+const ALBUMS: &str = "/api/v1/photos/albums";
+
+/// An album as the server returns it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Album {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// The photo whose thumbnail is the album's cover, when it has one.
+    #[serde(default)]
+    pub cover_photo_id: Option<String>,
+    #[serde(default)]
+    pub photo_count: i64,
+    #[serde(default)]
+    pub is_shared: bool,
+}
+
+#[derive(Deserialize)]
+struct AlbumsResponse {
+    #[serde(default)]
+    albums: Vec<Album>,
+}
+
+#[derive(Deserialize)]
+struct AlbumResponse {
+    album: Album,
+}
+
+#[derive(Deserialize)]
+struct AddedResponse {
+    #[serde(default)]
+    added: usize,
+}
+
+/// `{count} élément(s)` as an album card shows it.
+pub fn count_text(n: i64) -> String {
+    match n {
+        n if n <= 0 => "Vide".to_string(),
+        1 => "1 élément".to_string(),
+        n => format!("{n} éléments"),
+    }
+}
+
+/// The albums of the account (`GET /albums`).
+pub async fn list_albums(api: &ApiClient) -> Result<Vec<Album>, ApiError> {
+    let resp: AlbumsResponse = api.send(ApiRequest::get(ALBUMS)).await?.json()?;
+    Ok(resp.albums.into_iter().filter(|a| is_safe_id(&a.id)).collect())
+}
+
+/// Create an album (`POST /albums`).
+pub async fn create_album(api: &ApiClient, name: &str) -> Result<Album, ApiError> {
+    let body = serde_json::json!({ "name": name });
+    let resp: AlbumResponse = api.send(ApiRequest::post(ALBUMS).json(body)).await?.json()?;
+    Ok(resp.album)
+}
+
+/// Rename an album (`PATCH /albums/{id}`).
+pub async fn rename_album(api: &ApiClient, id: &str, name: &str) -> Result<(), ApiError> {
+    let body = serde_json::json!({ "name": name });
+    api.send(ApiRequest::patch(format!("{ALBUMS}/{id}")).json(body)).await?;
+    Ok(())
+}
+
+/// Make a photo the cover of an album (`PATCH /albums/{id}`).
+pub async fn set_cover(api: &ApiClient, id: &str, photo_id: &str) -> Result<(), ApiError> {
+    let body = serde_json::json!({ "cover_photo_id": photo_id });
+    api.send(ApiRequest::patch(format!("{ALBUMS}/{id}")).json(body)).await?;
+    Ok(())
+}
+
+/// Delete an album, not its photos (`DELETE /albums/{id}`).
+pub async fn delete_album(api: &ApiClient, id: &str) -> Result<(), ApiError> {
+    api.send(ApiRequest::delete(format!("{ALBUMS}/{id}"))).await?;
+    Ok(())
+}
+
+/// The photos of an album (`GET /albums/{id}/photos`).
+pub async fn album_photos(api: &ApiClient, id: &str) -> Result<Vec<Photo>, ApiError> {
+    let req = ApiRequest::get(format!("{ALBUMS}/{id}/photos")).query("limit", SEARCH_LIMIT);
+    let resp: PhotosResponse = api.send(req).await?.json()?;
+    Ok(page_of(resp.photos).photos)
+}
+
+/// Add photos to an album (`POST /albums/{id}/photos`); how many were added.
+pub async fn add_to_album(api: &ApiClient, id: &str, photo_ids: &[String]) -> Result<usize, ApiError> {
+    let body = serde_json::json!({ "photo_ids": photo_ids });
+    let resp: AddedResponse = api.send(ApiRequest::post(format!("{ALBUMS}/{id}/photos")).json(body)).await?.json()?;
+    Ok(resp.added)
+}
+
+/// Take a photo out of an album, not out of the library (`DELETE /albums/{id}/photos/{photo}`).
+pub async fn remove_from_album(api: &ApiClient, id: &str, photo_id: &str) -> Result<(), ApiError> {
+    api.send(ApiRequest::delete(format!("{ALBUMS}/{id}/photos/{photo_id}"))).await?;
+    Ok(())
+}
+
 /// A browsable category of the search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
@@ -406,6 +505,19 @@ mod tests {
         assert!(bare.has_thumbnail && bare.has_preview, "absent flags default to true, as the Kotlin client assumed");
         assert_eq!(bare.display_name(), "Photo", "no name at all");
         assert_eq!(bare.size_bytes, 0);
+    }
+
+    #[test]
+    fn albums_parse_and_are_counted_in_french() {
+        let json = r#"{ "albums": [
+            { "id": "a1", "owner_id": "u", "name": "Vacances", "cover_photo_id": "p1", "photo_count": 128, "is_shared": false },
+            { "id": "../x", "name": "bad" }, { "id": "a2", "name": "Vide" } ] }"#;
+        let parsed: AlbumsResponse = serde_json::from_str(json).expect("parses");
+        assert_eq!(parsed.albums.len(), 3);
+        assert_eq!(parsed.albums[0].cover_photo_id.as_deref(), Some("p1"));
+        assert_eq!(count_text(128), "128 éléments");
+        assert_eq!(count_text(1), "1 élément");
+        assert_eq!(count_text(0), "Vide");
     }
 
     #[test]

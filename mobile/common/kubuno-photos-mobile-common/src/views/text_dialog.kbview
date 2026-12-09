@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Photos · Text dialog: a centred card over a dimmed backdrop asking for a short text - the description of a photo.
+  Photos · Text dialog: a centred card over a dimmed backdrop asking for a short text - the description of a photo, the name of a new album or the new name of one (dialog_title
+  tells which; ok_save / ok_create / ok_rename pick the confirm button).
   The field is dialog_text (Enter confirms). Data: dialog_title, dialog_error (+ has_dialog_error). Events: dialog_ok,
   close_dialog (cancel).
 -->
@@ -13,7 +14,9 @@
       <Label Visible="{Bind has_dialog_error}" Text="{Bind dialog_error}" Role="Meta" ForeColor="#D93025" Overflow="Wrap"/>
       <Stack Direction="LeftToRight" Justify="End" CrossAlign="Center" Gap="8">
         <Button x:Name="dialog_cancel" Text="Annuler" Variant="Ghost" Size="Sm" OnClick="close_dialog"/>
-        <Button x:Name="dialog_confirm" Text="Enregistrer" Variant="Primary" Size="Sm" OnClick="dialog_ok"/>
+        <Button x:Name="dialog_confirm_save" Visible="{Bind ok_save}" Text="Enregistrer" Variant="Primary" Size="Sm" OnClick="dialog_ok"/>
+        <Button x:Name="dialog_confirm_create" Visible="{Bind ok_create}" Text="Créer" Variant="Primary" Size="Sm" OnClick="dialog_ok"/>
+        <Button x:Name="dialog_confirm_rename" Visible="{Bind ok_rename}" Text="Renommer" Variant="Primary" Size="Sm" OnClick="dialog_ok"/>
       </Stack>
     </Stack>
   </Stack>

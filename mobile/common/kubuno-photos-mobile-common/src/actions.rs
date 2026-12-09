@@ -6,7 +6,7 @@ use kubuno_mobile_account::{spawn, ApiClient, ApiError};
 use kubuno_mobile_render::{input_blur, input_focus, input_set_value, input_value, post_ui, Scope};
 
 use crate::net::{self, Photo};
-use crate::{api, begin_sign_in, close_viewer, publish, session_expired_error, start_preview, sync_grid, Confirm, Dialog, Screen, State, STATE};
+use crate::{albums, api, begin_sign_in, close_viewer, publish, session_expired_error, start_preview, sync_grid, Confirm, Dialog, Screen, State, STATE};
 
 /// The text field of the text dialog.
 const DIALOG_FIELD: &str = "dialog_text";
@@ -23,12 +23,27 @@ pub fn flag(on: bool) -> &'static str {
     }
 }
 
+/// Which lists a removed photo leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// Every list: the photo was trashed, restored or deleted.
+    Everywhere,
+    /// The open album and the viewer only: the photo stays in the library.
+    AlbumOnly,
+}
+
 /// What the viewer's action row and the dialogs bind to.
 pub fn extend(base: Scope, s: &State) -> Scope {
     let photo = s.viewed();
     let trashed = photo.is_some_and(|p| p.is_trashed);
     let starred = photo.is_some_and(|p| p.is_starred);
     let (title, message, trash_button, delete_button) = match &s.confirm {
+        Some(Confirm::DeleteAlbum { name, .. }) => (
+            "Supprimer l'album ?".to_string(),
+            format!("« {name} » sera supprimé. Les photos qu'il contient restent dans votre photothèque."),
+            false,
+            true,
+        ),
         Some(Confirm::Trash { name, .. }) => (
             "Mettre à la corbeille ?".to_string(),
             format!("« {name} » sera placé dans la corbeille. Vous pourrez le restaurer."),
@@ -45,8 +60,15 @@ pub fn extend(base: Scope, s: &State) -> Scope {
     };
     let dialog_title = match &s.dialog {
         Some(Dialog::Description { .. }) => "Description de la photo",
+        Some(Dialog::AlbumNew { .. }) => "Nouvel album",
+        Some(Dialog::AlbumRename { .. }) => "Renommer l'album",
         None => "",
     };
+    let (ok_save, ok_create, ok_rename) = (
+        matches!(s.dialog, Some(Dialog::Description { .. })),
+        matches!(s.dialog, Some(Dialog::AlbumNew { .. })),
+        matches!(s.dialog, Some(Dialog::AlbumRename { .. })),
+    );
     base.set("v_live", flag(photo.is_some() && !trashed))
         .set("v_trash", flag(trashed))
         .set("v_star_on", flag(starred && !trashed))
@@ -57,6 +79,9 @@ pub fn extend(base: Scope, s: &State) -> Scope {
         .set("ok_trash", flag(trash_button))
         .set("ok_delete", flag(delete_button))
         .set("dialog_title", dialog_title)
+        .set("ok_save", flag(ok_save))
+        .set("ok_create", flag(ok_create))
+        .set("ok_rename", flag(ok_rename))
         .set("has_dialog_error", flag(!s.dialog_error.is_empty()))
         .set("dialog_error", s.dialog_error.clone())
 }
@@ -151,6 +176,7 @@ pub fn confirm_yes() {
             let sent = id.clone();
             run(move |api| async move { net::delete_forever(&api, &sent).await }, move |r| finish_removal(&id, r, "Impossible de supprimer. Réessayez."));
         }
+        Some(Confirm::DeleteAlbum { id, .. }) => albums::delete_confirmed(id),
         None => {}
     }
 }
@@ -171,7 +197,7 @@ pub fn restore_photo() {
 /// The photo `id` left the list it was in (trashed, restored or deleted): drop it everywhere and move the viewer on.
 fn finish_removal(id: &str, result: Result<(), ApiError>, failure: &str) {
     match result {
-        Ok(()) => remove_from_lists(id),
+        Ok(()) => remove_photo(id, Removal::Everywhere),
         Err(e) if session_expired_error(&e) => begin_sign_in(),
         Err(e) => {
             log::warn!("KUBUNO: photo action failed: {e}");
@@ -180,13 +206,20 @@ fn finish_removal(id: &str, result: Result<(), ApiError>, failure: &str) {
     }
 }
 
-/// Remove the photo `id` from every list, then show the photo that took its place in the viewer (or close it).
-pub fn remove_from_lists(id: &str) {
+/// Remove the photo `id` from the lists `scope` names, then show the photo that took its place in the viewer (or close
+/// it).
+pub fn remove_photo(id: &str, scope: Removal) {
     let next = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let was_viewed = s.viewed().is_some_and(|p| p.id == id);
         let at = s.viewing;
-        s.each_list(|list| list.retain(|p| p.id != id));
+        match scope {
+            Removal::Everywhere => s.each_list(|list| list.retain(|p| p.id != id)),
+            Removal::AlbumOnly => {
+                s.view_list.retain(|p| p.id != id);
+                s.albums.photos.retain(|p| p.id != id);
+            }
+        }
         s.note.clear();
         if !was_viewed {
             return Some(None);
@@ -267,6 +300,7 @@ pub fn dialog_ok() {
                 }
             });
         }
+        Some(d @ (Dialog::AlbumNew { .. } | Dialog::AlbumRename { .. })) => albums::dialog_ok(d, &typed),
         None => {}
     }
 }
@@ -361,10 +395,10 @@ mod tests {
         let _ui = testing::ui_lock();
         let mock = library(|_, _| None);
         viewing_first(&mock);
-        remove_from_lists("p0");
-        remove_from_lists("p1");
+        remove_photo("p0", Removal::Everywhere);
+        remove_photo("p1", Removal::Everywhere);
         assert_eq!(view_index(), IDX_VIEWER);
-        remove_from_lists("p2");
+        remove_photo("p2", Removal::Everywhere);
         assert_eq!(view_index(), IDX_GALLERY);
     }
 
