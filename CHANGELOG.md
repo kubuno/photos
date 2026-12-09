@@ -13,6 +13,12 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: upload photos and videos from the device.** The Créer tab offers « Prendre une photo », « Filmer une
+  vidéo » and « Importer depuis l'appareil ». What the device picks or captures is sent to your library (one request
+  per file, read piece by piece, files up to 200 MB) and followed on a Transferts screen with its progress, the
+  reason when the server refuses a file and a tap to retry; the gallery reloads once every transfer has ended. The
+  camera and the picker are provided by the Android / iOS shell through documented hooks (`set_capture_hook`,
+  `set_picker`, then `upload_files`); until a shell installs them the tab says the feature is not available yet.
 - **Mobile app: selection mode.** A button in the top bar of the gallery, an album and the search turns on the selection
   mode: tapping a tile selects it (a check mark and a tint on the tile) instead of opening it, and the action bar acts
   on the whole selection - add it to an album (or to a new one), take it out of the open album, move it to the trash

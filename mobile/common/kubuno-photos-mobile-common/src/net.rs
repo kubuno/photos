@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 /// The Photos endpoints, under the server base URL (the core proxies the module at `/api/v1/photos/`). The listing is
 /// the module's root route; the Kotlin client called it with the trailing slash.
-const PHOTOS: &str = "/api/v1/photos/";
+pub(crate) const PHOTOS: &str = "/api/v1/photos/";
 
 /// How many photos one listing page asks for. The server caps a page at 500; a smaller page keeps the first screen
 /// quick and the layout light, and "load more" fetches the next.

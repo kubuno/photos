@@ -21,12 +21,17 @@ mod search;
 mod selection;
 #[cfg(test)]
 mod testing;
+mod transfers;
+mod upload;
 
 use std::cell::RefCell;
 
 use kubuno_mobile_account::{platform_store, spawn, ApiClient, ApiError, ErrorClass, Session};
 use kubuno_mobile_render::tiny_skia::Pixmap;
 use kubuno_mobile_render::{post_ui, register_image, set_data, App, Scope, TapEvent};
+
+pub use transfers::upload_files;
+pub use upload::{set_capture_hook, set_picker, CaptureKind, PickedFile, Reader};
 
 use controls::thumbs::{self, Cell, COLS};
 use controls::photo_view;
@@ -56,19 +61,23 @@ pub const CONFIRM_DIALOG: &str = include_str!("views/confirm_dialog.kbview");
 pub const TEXT_DIALOG: &str = include_str!("views/text_dialog.kbview");
 /// The `album_picker.kbview` screen: choosing the album a photo goes into.
 pub const ALBUM_PICKER: &str = include_str!("views/album_picker.kbview");
+/// The `transfers.kbview` screen: the uploads of this session.
+pub const TRANSFERS: &str = include_str!("views/transfers.kbview");
 
 /// Where each wired screen sits in [`VIEWS`].
 const IDX_GALLERY: usize = 0;
 const IDX_ALBUM: usize = 1;
 const IDX_ALBUMS: usize = 2;
+const IDX_CREATE: usize = 3;
 const IDX_SEARCH: usize = 5;
 const IDX_VIEWER: usize = 6;
 const IDX_ACCOUNT: usize = 7;
 const IDX_CONFIRM: usize = 8;
 const IDX_TEXT_DIALOG: usize = 9;
 const IDX_ALBUM_PICKER: usize = 10;
+const IDX_TRANSFERS: usize = 11;
 /// Where the shared sign-in screens start in [`VIEWS`].
-const SIGNIN_FIRST: usize = 11;
+const SIGNIN_FIRST: usize = 12;
 
 /// Every screen: the app's own (the gallery first; the screens not wired yet stay for the next passes), then the
 /// shared sign-in screens of the core.
@@ -84,6 +93,7 @@ pub const VIEWS: &[&str] = &[
     CONFIRM_DIALOG,
     TEXT_DIALOG,
     ALBUM_PICKER,
+    TRANSFERS,
     kubuno_mobile_signin::SERVER,
     kubuno_mobile_signin::LOGIN,
     kubuno_mobile_signin::TOTP,
@@ -118,6 +128,10 @@ enum Screen {
     /// One photo ([`State::viewing`]).
     Viewer,
     Account,
+    /// The Créer tab: take a photo, film, import from the device.
+    Create,
+    /// The uploads of this session.
+    Transfers,
     /// The Albums tab: the albums as cards.
     Albums,
     /// One album, full screen, as a grid.
@@ -193,6 +207,12 @@ struct State {
     /// The photos the album picker adds, and the screen it goes back to.
     pick_ids: Vec<String>,
     picker_return: Screen,
+    /// The uploads of this session, and the line the transfers screen shows when there is something to say.
+    transfers: Vec<transfers::Transfer>,
+    transfers_note: String,
+    next_transfer: u64,
+    /// The line of the Créer tab when a shell hook is missing.
+    create_note: String,
     /// The albums screens.
     albums: albums::AlbumsState,
     /// The search screen.
@@ -231,6 +251,10 @@ impl State {
             sel_owner: Screen::Gallery,
             pick_ids: Vec::new(),
             picker_return: Screen::Viewer,
+            transfers: Vec::new(),
+            transfers_note: String::new(),
+            next_transfer: 0,
+            create_note: String::new(),
             albums: albums::AlbumsState::new(),
             search: search::SearchState::new(),
             library_stale: false,
@@ -356,7 +380,7 @@ fn build_scope(s: &State) -> Scope {
         .set("account_username", s.account_username.clone())
         .set("account_server", s.account_server.clone());
 
-    scope = selection::extend(albums::extend(search::extend(actions::extend(scope, s), s), s), s);
+    scope = transfers::extend(selection::extend(albums::extend(search::extend(actions::extend(scope, s), s), s), s), s);
     let viewed = s.viewing.and_then(|i| s.view_list.get(i).map(|p| (i, p)));
     if let Some((i, photo)) = viewed {
         let when = photo.instant();
@@ -409,6 +433,8 @@ fn view_index() -> usize {
     match screen() {
         Screen::SignIn => SIGNIN_FIRST + kubuno_mobile_signin::view_index(),
         Screen::Gallery => IDX_GALLERY,
+        Screen::Create => IDX_CREATE,
+        Screen::Transfers => IDX_TRANSFERS,
         Screen::Albums => IDX_ALBUMS,
         Screen::Album => IDX_ALBUM,
         Screen::AlbumPicker => IDX_ALBUM_PICKER,
@@ -440,6 +466,14 @@ fn on_event(ev: &TapEvent) {
         "view_next" => step_viewer(1),
         "show_photos" => show_photos(),
         "show_albums" => albums::show(),
+        "show_create" => transfers::show_create(),
+        "show_transfers" => transfers::show_transfers(),
+        "close_transfers" => transfers::show_create(),
+        "create_photo" => transfers::capture(CaptureKind::Photo),
+        "create_video" => transfers::capture(CaptureKind::Video),
+        "create_import" => transfers::start_import(),
+        "retry_transfer" => transfers::retry(ev.item),
+        "clear_done" => transfers::clear_done(),
         "new_album" => albums::start_new(),
         "open_album_0" => albums::open(ev.item, 0),
         "open_album_1" => albums::open(ev.item, 1),
@@ -489,9 +523,16 @@ fn set_screen(next: Screen) {
 
 /// The Photos tab: the library grid (what the other tabs go back to).
 fn show_photos() {
-    STATE.with(|s| s.borrow_mut().end_selection());
+    let stale = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.end_selection();
+        std::mem::take(&mut s.library_stale)
+    });
     set_screen(Screen::Gallery);
     sync_grid();
+    if stale {
+        load_current();
+    }
 }
 
 // ── The library ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -741,6 +782,9 @@ fn begin_sign_in() {
         s.view_list.clear();
         s.search.reset();
         s.albums.reset();
+        s.transfers.clear();
+        s.transfers_note.clear();
+        s.create_note.clear();
         s.selecting = false;
         s.selected.clear();
         s.pick_ids.clear();

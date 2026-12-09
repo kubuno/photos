@@ -2,7 +2,10 @@
 <!--
   Photos · Create - the Create tab (CreateTabContent) from PhotosApp.kt. The "Créer" title and three
   CreateAction rows (accent-tinted round icon + title + subtitle), with the floating bottom NavPill
-  (Créer active). Light theme, logical px (~390 wide). Screen root is a Panel.
+  (Créer active). Events: create_photo, create_video (the camera), create_import (the device picker), show_transfers (when
+  there are uploads: has_transfers + transfers_label) and the navigation (show_photos, show_albums, open_search). Data:
+  has_create_note + create_note (what to say when the OS shell has no camera / picker yet). Light theme, logical px
+  (~390 wide). Screen root is a Panel.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
@@ -38,7 +41,7 @@
   <ScrollArea Dock="Fill">
     <Stack Gap="0" Padding="0, 4, 0, 12">
 
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
+      <Stack x:Name="act_photo" OnClick="create_photo" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
         <Stack CrossAlign="Center" Justify="Center" BackColor="#E8F0FE" CornerRadius="9999" Width="48" Height="48">
           <Icon Name="Camera" Size="24" ForeColor="#1A73E8"/>
         </Stack>
@@ -48,7 +51,7 @@
         </Stack>
       </Stack>
 
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
+      <Stack x:Name="act_video" OnClick="create_video" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
         <Stack CrossAlign="Center" Justify="Center" BackColor="#E8F0FE" CornerRadius="9999" Width="48" Height="48">
           <Icon Name="Video" Size="24" ForeColor="#1A73E8"/>
         </Stack>
@@ -58,7 +61,7 @@
         </Stack>
       </Stack>
 
-      <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
+      <Stack x:Name="act_import" OnClick="create_import" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
         <Stack CrossAlign="Center" Justify="Center" BackColor="#E8F0FE" CornerRadius="9999" Width="48" Height="48">
           <Icon Name="ImagePlus" Size="24" ForeColor="#1A73E8"/>
         </Stack>
@@ -67,6 +70,18 @@
           <Label Text="Choisir des photos ou vidéos existantes" Role="Meta" ForeColor="#5F6368"/>
         </Stack>
       </Stack>
+
+      <Stack x:Name="act_transfers" Visible="{Bind has_transfers}" OnClick="show_transfers" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 14, 16, 14">
+        <Stack CrossAlign="Center" Justify="Center" BackColor="#F1F3F4" CornerRadius="9999" Width="48" Height="48">
+          <Icon Name="Upload" Size="24" ForeColor="#5F6368"/>
+        </Stack>
+        <Stack Stack.Fill="true" Gap="2">
+          <Label Text="{Bind transfers_label}" Role="Body" ForeColor="#202124"/>
+          <Label Text="Suivre les envois vers la photothèque" Role="Meta" ForeColor="#5F6368"/>
+        </Stack>
+      </Stack>
+
+      <Label Visible="{Bind has_create_note}" Text="{Bind create_note}" Role="Meta" ForeColor="#B06000" Overflow="Wrap" Padding="16, 12, 16, 0"/>
 
     </Stack>
   </ScrollArea>
