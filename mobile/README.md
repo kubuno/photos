@@ -32,8 +32,13 @@ thumbnails (with « load more »), and the viewer (the preview, the basic inform
 The renderer cannot bind an image to the row of a list, so the grid tiles (`PhotoThumb`) and the viewer's picture
 (`PhotoView`) are app-owned host controls with bounded caches; see the module docs of `controls/thumbs.rs`.
 
-Still to be migrated from the Kotlin app: albums, search, upload / capture, sharing, the favourite toggle, deleting,
-the date sections of the grid, the selection mode, pinch-to-zoom, offline and the onboarding.
+Also wired: favourite toggle, trash / restore / delete, description, albums (cards, covers, create / rename / delete,
+add / remove, cover), search with filters, selection mode with bulk actions, upload (Créer tab, transfers with retry) and
+sharing (public link, original). The camera, the device picker, the clipboard and the file share hand-off are hooks the OS
+shells must install (`set_capture_hook`, `set_picker` + `upload_files`, `set_clipboard_hook`, `set_share_hook`).
+
+Still to be migrated: the date sections of the grid, pinch-to-zoom, offline, the onboarding / auto-backup preference. The
+server has no people or places, so there is nothing to port for them.
 
 ## Build
 
