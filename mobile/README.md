@@ -14,7 +14,7 @@ mobile/
 ```
 
 The screens are rendered by the **shared Kubuno mobile renderer** and run by the **shared Android / iOS shells** -
-both in the core repository (`core/mobile`, consumed through its published `mobile-v0.1.2-alpha` tag), common to every module's mobile app. This repository holds the
+both in the core repository (`core/mobile`, consumed through its published `mobile-v0.1.3-alpha` tag), common to every module's mobile app. This repository holds the
 Kubuno Photos app only.
 
 In Visual Studio the projects are in the module's solution, under `Mobile/Common`, `Mobile/Android` and
@@ -45,7 +45,7 @@ server has no people or places, so there is nothing to port for them.
 
 ## Build
 
-The shared mobile crates are pulled from the core repository through a pinned git tag (`mobile-v0.1.2-alpha`); no sibling checkout is needed. An iOS build requires a Mac; an Android build requires the Android SDK and NDK.
+The shared mobile crates are pulled from the core repository through a pinned git tag (`mobile-v0.1.3-alpha`); no sibling checkout is needed. An iOS build requires a Mac; an Android build requires the Android SDK and NDK.
 
 ```bash
 # Portable app: tests, and the screens rendered to PNG files (any OS).
@@ -53,8 +53,8 @@ cargo test -p kubuno-photos-mobile-common
 cargo run  -p kubuno-photos-mobile-common --example render_views -- <font.ttf> <out-dir>
 
 # Android APK (needs the Android SDK + NDK, a JDK 17+ and cargo-apk). The wrapper adds the Java glue (picker, camera,
-# notification taps) to the APK; it needs the pinned core tag to contain the glue (mobile-v0.1.3-alpha or later - on
-# mobile-v0.1.2-alpha it stops with an explicit message and `cargo apk build` still gives an APK without picker / camera).
+# notification taps) to the APK; the pinned core tag (mobile-v0.1.3-alpha) contains the glue; plain
+# `cargo apk build` still gives an APK without picker / camera.
 bash android/build-apk.sh --target aarch64-linux-android
 
 # iOS (on a Mac with the iOS SDK).

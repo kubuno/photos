@@ -10,8 +10,9 @@ number at release time, and CI publishes that section as the GitHub Release note
 ## [Unreleased]
 
 ### Changed
+- Mobile app built on the Kubuno mobile crates 0.1.3-alpha: on Android the file / photo picker, the camera and notification taps now work.
 - Mobile app: the shared mobile crates are now pinned to `mobile-v0.1.2-alpha` (platform services, long press, colour emoji).
-- Mobile app: the photo picker, the camera, the clipboard and the share sheet are now wired to the shared platform services, so importing from the device, taking a photo or a video, copying a share link and sending the original through the OS share sheet work as soon as the shell provides them (iOS now; Android once the app moves to a core tag with the Java glue, `mobile-v0.1.3-alpha`).
+- Mobile app: the photo picker, the camera, the clipboard and the share sheet are now wired to the shared platform services, so importing from the device, taking a photo or a video, copying a share link and sending the original through the OS share sheet work as soon as the shell provides them (iOS and, with the Java glue of the shared crates, Android).
 - Mobile app: the Android crate declares the Java glue activity and the notification permission, and `mobile/android/build-apk.sh` builds the APK with it from this repository (no core checkout).
 
 ### Fixed

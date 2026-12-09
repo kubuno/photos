@@ -38,7 +38,6 @@ label = "Kubuno Photos"
 icon  = "@mipmap/ic_launcher"
 
 # The Java glue (KubunoActivity: picker / camera results, notification taps): one class, packaged by build-apk.sh.
-# Only takes effect once the pinned core tag contains the glue (mobile-v0.1.3-alpha or later).
 has_code = true
 
 [package.metadata.android.application.activity]
