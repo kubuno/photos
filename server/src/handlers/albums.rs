@@ -18,6 +18,7 @@ pub async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<PhotosUser>,
 ) -> Result<Json<Value>> {
+    crate::services::demo::ensure_seed(&state, user.id).await;
     let albums = album_service::list_albums(&state.db, user.id)
         .await
         .map_err(PhotosError::Internal)?;

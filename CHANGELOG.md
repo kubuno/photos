@@ -9,6 +9,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Added
+
+- **Demo mode** (`KUBUNO_DEMO_MODE=1`, set by the core on a public demo). Photos never fetches an external address, so nothing is disabled; each user gets, on first access, an album of a few small generated gradient pictures as sample content.
+
 ## [0.1.10] - 2026-12-10
 
 ### Changed
