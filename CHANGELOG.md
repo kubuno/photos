@@ -13,6 +13,9 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 - **Demo mode** (`KUBUNO_DEMO_MODE=1`, set by the core on a public demo). Photos never fetches an external address, so nothing is disabled; each user gets, on first access, an album of a few small generated gradient pictures as sample content.
 
+### Fixed
+- `build_kbpkg.sh` no longer fails on Windows (Git Bash) with "Système non pris en charge : Windows_NT": the `OS` environment variable that Windows sets is now recognised (as are MINGW/MSYS/Cygwin `uname` values) and maps to the `windows` target.
+
 ## [0.1.10] - 2026-12-10
 
 ### Changed
